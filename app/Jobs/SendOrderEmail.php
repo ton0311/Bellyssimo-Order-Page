@@ -23,7 +23,9 @@ class SendOrderEmail implements ShouldQueue
         public readonly string $kind,
         public readonly ?string $status,
         public readonly string $idempotencyKey,
-    ) {}
+    ) {
+        $this->onConnection('database');
+    }
 
     /** @return list<int> */
     public function backoff(): array
@@ -44,16 +46,23 @@ class SendOrderEmail implements ShouldQueue
             return;
         }
 
-        $delivery = OrderEmailDelivery::query()->updateOrCreate(
+        $delivery = OrderEmailDelivery::query()->firstOrCreate(
             ['idempotency_key' => $this->idempotencyKey],
             [
                 'order_id' => $order->getKey(),
                 'order_reference' => $order->reference,
                 'email_kind' => $this->kind,
-                'status' => 'processing',
-                'failure_reason' => null,
             ],
         );
+
+        if ($delivery->resend_email_id !== null) {
+            return;
+        }
+
+        $delivery->update([
+            'status' => 'processing',
+            'failure_reason' => null,
+        ]);
 
         try {
             $resendEmailId = $orderEmail->send($order, $this->kind, $this->status, $this->idempotencyKey);

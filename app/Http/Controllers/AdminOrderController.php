@@ -290,8 +290,15 @@ class AdminOrderController extends Controller
                 OrderEmailService::CONFIRMATION,
                 null,
                 'order-confirmation-'.$order->reference,
-            )->afterResponse();
+            );
         }
+
+        SendOrderEmail::dispatch(
+            $order->getKey(),
+            OrderEmailService::OWNER_NOTIFICATION,
+            null,
+            'new-order-notification-'.$order->reference,
+        );
 
         return response()->json([
             'message' => 'Order added to the dashboard.',
@@ -347,7 +354,7 @@ class AdminOrderController extends Controller
                     $emailKind,
                     $status,
                     'order-status-'.$order->reference.'-'.$emailKind.'-'.substr($transition, 0, 32),
-                )->afterResponse();
+                );
             }
         }
 

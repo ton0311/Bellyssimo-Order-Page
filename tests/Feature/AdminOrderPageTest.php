@@ -433,8 +433,8 @@ class AdminOrderPageTest extends TestCase
             ->assertOk()->assertJsonPath('order.status', 'Completed')->assertJsonPath('order.payment', 'Paid');
         $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed'])->assertOk();
 
-        Bus::assertDispatchedAfterResponse(SendOrderEmail::class, 1);
-        Bus::assertDispatchedAfterResponse(SendOrderEmail::class, fn (SendOrderEmail $job): bool => $job->orderId === $order->id
+        Bus::assertDispatched(SendOrderEmail::class, 1);
+        Bus::assertDispatched(SendOrderEmail::class, fn (SendOrderEmail $job): bool => $job->orderId === $order->id
             && $job->kind === OrderEmailService::COMPLETED
             && $job->status === 'Completed'
             && str_starts_with($job->idempotencyKey, 'order-status-'.$order->reference.'-completed-'));
@@ -563,7 +563,7 @@ class AdminOrderPageTest extends TestCase
 
     public function test_admin_can_add_a_manual_order(): void
     {
-        Queue::fake();
+        Queue::fake([SendOrderEmail::class]);
         $response = $this->postJson(route('admin.orders.store'), [
             'customer' => 'Mario Cruz',
             'phone' => '09171234567',
@@ -598,7 +598,43 @@ class AdminOrderPageTest extends TestCase
             'contact_number' => '+639171234567',
             'email' => 'mario@example.com',
         ]);
-        Queue::assertPushed(SendOrderEmail::class, fn (SendOrderEmail $job): bool => $job->kind === OrderEmailService::CONFIRMATION);
+        $order = Order::query()->where('email', 'mario@example.com')->sole();
+        Queue::assertPushed(SendOrderEmail::class, fn (SendOrderEmail $job): bool => $job->orderId === $order->getKey()
+            && $job->kind === OrderEmailService::CONFIRMATION);
+        Queue::assertPushed(SendOrderEmail::class, fn (SendOrderEmail $job): bool => $job->orderId === $order->getKey()
+            && $job->kind === OrderEmailService::OWNER_NOTIFICATION
+            && $job->idempotencyKey === 'new-order-notification-'.$order->reference);
+        Queue::assertPushed(SendOrderEmail::class, 2);
+    }
+
+    public function test_manual_order_without_customer_email_still_queues_an_owner_alert(): void
+    {
+        Queue::fake([SendOrderEmail::class]);
+        $this->freezeTime();
+
+        $this->postJson(route('admin.orders.store'), [
+            'customer' => 'Maria Santos',
+            'phone' => '09181234567',
+            'schedule' => now()->addDay()->format('Y-m-d\TH:i'),
+            'package' => 'barkadahan',
+            'flavor' => 'Regular',
+            'fulfillment' => 'Pickup',
+            'payment' => 'Unpaid',
+            'payment_method' => 'Cash',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('order.customer', 'Maria Santos');
+
+        $this->assertDatabaseHas('orders', [
+            'customer_name' => 'Maria Santos',
+            'contact_number' => '+639181234567',
+            'email' => null,
+        ]);
+        $order = Order::query()->where('customer_name', 'Maria Santos')->sole();
+        Queue::assertPushed(SendOrderEmail::class, fn (SendOrderEmail $job): bool => $job->orderId === $order->getKey()
+            && $job->kind === OrderEmailService::OWNER_NOTIFICATION
+            && $job->idempotencyKey === 'new-order-notification-'.$order->reference);
+        Queue::assertPushed(SendOrderEmail::class, 1);
     }
 
     public function test_customers_with_the_same_contact_number_are_recorded_separately_by_name(): void
