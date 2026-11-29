@@ -7,7 +7,7 @@
     <meta name="robots" content="noindex, nofollow">
     <title>Change Password | Toño's Bellyssimo Admin</title>
     <x-admin-fonts />
-    <link rel="stylesheet" href="{{ asset('css/admin-orders.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/admin-orders.css') }}?v={{ filemtime(public_path('css/admin-orders.css')) }}">
     <link rel="stylesheet" href="{{ asset('css/admin-password.css') }}">
 </head>
 <body>
@@ -21,7 +21,7 @@
                 <p>Workspace</p>
                 <a href="{{ route('admin.dashboard') }}#overview"><span class="material-symbols-rounded">space_dashboard</span>Overview</a>
                 <a href="{{ route('admin.dashboard') }}#orders"><span class="material-symbols-rounded">receipt_long</span>Orders</a>
-                <a href="{{ route('admin.schedule') }}"><span class="material-symbols-rounded">calendar_month</span>Roasting schedule</a>
+                <x-schedule-navigation />
                 <a href="{{ route('admin.dashboard') }}#customers"><span class="material-symbols-rounded">group</span>Customers</a>
                 <p>Manage</p>
                 <a href="{{ route('admin.dashboard') }}#reports"><span class="material-symbols-rounded">monitoring</span>Reports</a>

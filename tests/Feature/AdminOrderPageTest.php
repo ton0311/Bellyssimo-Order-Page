@@ -8,9 +8,12 @@ use App\Models\InventoryItem;
 use App\Models\Order;
 use App\Services\OrderEmailService;
 use Carbon\CarbonImmutable;
+use DOMDocument;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Queue;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class AdminOrderPageTest extends TestCase
@@ -49,7 +52,9 @@ class AdminOrderPageTest extends TestCase
             ->assertSee('Completed')
             ->assertSee('Cancelled')
             ->assertSee('Delete order')
-            ->assertSee('Down payment amount')
+            ->assertSee('Payment received')
+            ->assertSee('Total received so far')
+            ->assertSee('id="order-payment-received"', false)
             ->assertSee('Rider hand-off')
             ->assertSee('Copy rider details')
             ->assertSee('0976-2271-228')
@@ -61,6 +66,31 @@ class AdminOrderPageTest extends TestCase
             ->assertSee(route('admin.schedule'), false)
             ->assertSee(asset('css/admin-orders.css'), false)
             ->assertSee(asset('js/admin-orders.js'), false);
+    }
+
+    public function test_orders_sidebar_lists_each_status_with_its_order_count(): void
+    {
+        Order::factory()->count(2)->create(['status' => 'Pending confirmation']);
+        Order::factory()->create(['status' => 'Confirmed']);
+
+        $response = $this->get(route('admin.dashboard'))->assertOk();
+
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $filters = [];
+        foreach ($xpath->query('//aside//*[@id="orders-nav-filters"]//button') as $button) {
+            $filters[$button->getAttribute('data-order-filter')] = $xpath->evaluate('normalize-space(.)', $button);
+        }
+
+        $this->assertSame([
+            'all' => 'All 3',
+            'Pending confirmation' => 'Pending 2',
+            'Confirmed' => 'Confirmed 1',
+            'Completed' => 'Completed 0',
+            'Declined' => 'Declined 0',
+            'Cancelled' => 'Cancelled 0',
+        ], $filters);
     }
 
     public function test_admin_can_delete_an_order_without_deleting_the_customer_record(): void
@@ -106,7 +136,11 @@ class AdminOrderPageTest extends TestCase
         ]);
     }
 
-    public function test_roasting_schedule_displays_orders_in_the_selected_month(): void
+    #[TestWith([null])]
+    #[TestWith(['all'])]
+    #[TestWith(['cancelled'])]
+    #[TestWith([['completed']])]
+    public function test_roasting_schedule_displays_orders_in_the_selected_month(string|array|null $status): void
     {
         $scheduledOrder = Order::factory()->create([
             'customer_name' => 'October Celebration',
@@ -131,6 +165,7 @@ class AdminOrderPageTest extends TestCase
 
         $response = $this->get(route('admin.schedule', [
             'month' => now()->format('Y-m'),
+            'status' => $status,
         ]));
 
         $response
@@ -143,9 +178,122 @@ class AdminOrderPageTest extends TestCase
             ->assertDontSee('November Celebration')
             ->assertDontSee($declinedOrder->reference)
             ->assertDontSee($cancelledOrder->reference)
+            ->assertViewHas('scheduleStatus', 'all')
             ->assertViewHas('totalOrders', 1)
             ->assertSee(asset('css/admin-schedule.css'), false)
             ->assertSee(asset('js/admin-schedule.js'), false);
+    }
+
+    #[TestWith(['pending', 'Pending confirmation'])]
+    #[TestWith(['confirmed', 'Confirmed'])]
+    #[TestWith(['completed', 'Completed'])]
+    public function test_schedule_status_filters_the_calendar_agenda_and_totals(string $filter, string $status): void
+    {
+        $selectedOrder = Order::factory()->create([
+            'status' => $status,
+            'preferred_date' => '2027-02-28',
+            'quantity' => 2,
+            'fulfillment' => 'Delivery',
+        ]);
+        $otherStatuses = array_diff(['Pending confirmation', 'Confirmed', 'Completed'], [$status]);
+        foreach ($otherStatuses as $otherStatus) {
+            Order::factory()->create(['status' => $otherStatus, 'preferred_date' => '2027-02-18']);
+        }
+        Order::factory()->create(['status' => $status, 'preferred_date' => '2027-03-01']);
+
+        $response = $this->get(route('admin.schedule', ['month' => '2027-02', 'status' => $filter]));
+
+        $response->assertOk()
+            ->assertViewHas('scheduleStatus', $filter)
+            ->assertViewHas('totalOrders', 1)
+            ->assertViewHas('totalBellies', 2)
+            ->assertViewHas('pickupCount', 0)
+            ->assertViewHas('deliveryCount', 1)
+            ->assertViewHas('pendingCount', 1);
+        $this->assertSame([$selectedOrder->reference], $response->viewData('orders')->pluck('id')->all());
+        $calendarOrders = $response->viewData('days')->flatMap(fn (array $day) => $day['orders']);
+        $this->assertSame([$selectedOrder->reference], $calendarOrders->pluck('id')->all());
+    }
+
+    public function test_monthly_schedule_tiles_open_the_corresponding_orders_kitchen_pending_and_handoff_lists(): void
+    {
+        $regular = Order::factory()->make()->items[0];
+        $spicy = array_replace($regular, ['flavor' => 'Spicy']);
+        $confirmed = Order::factory()->state(['status' => 'Confirmed', 'preferred_date' => '2027-02-09']);
+        $confirmed->create([
+            'reference' => 'TB-PICKUP', 'fulfillment' => 'Pickup', 'preferred_time' => '14:15',
+            'items' => [$regular, $spicy], 'quantity' => 2,
+        ]);
+        $confirmed->create(['reference' => 'TB-DELIVERY', 'fulfillment' => 'Delivery', 'preferred_time' => '11:00']);
+        Order::factory()->create(['reference' => 'TB-PENDING', 'status' => 'Pending confirmation', 'preferred_date' => '2027-02-22']);
+        Order::factory()->create(['reference' => 'TB-OTHER-MONTH', 'status' => 'Pending confirmation', 'preferred_date' => '2027-03-01']);
+
+        $pageUrl = route('admin.schedule', ['month' => '2027-02', 'status' => 'confirmed']);
+        $page = $this->schedulePageXPath($this->get($pageUrl)->assertOk()->getContent());
+        $tiles = $page->query('//*[contains(concat(" ", normalize-space(@class), " "), " schedule-metrics ")]//a');
+        $this->assertCount(4, $tiles);
+
+        $targets = [
+            ['Scheduled orders', 'orders', 'confirmed', ['TB-DELIVERY', 'TB-PICKUP']],
+            ['Kitchen load', 'kitchen', 'confirmed', ['TB-DELIVERY', 'TB-PICKUP', 'TB-PICKUP']],
+            ['Pending confirmation', 'orders', 'pending', ['TB-PENDING']],
+            ['Hand-off plan', 'handoffs', 'confirmed', ['TB-PICKUP', 'TB-DELIVERY']],
+        ];
+        $agendas = [];
+        foreach ($targets as $index => [$label, $view, $status, $references]) {
+            $tile = $tiles->item($index);
+            $this->assertStringContainsString($label, $tile->textContent);
+            $href = $tile->getAttribute('href');
+            $target = str_starts_with($href, '#') ? $pageUrl.$href : $href;
+            $this->assertSame('schedule-agenda', parse_url($target, PHP_URL_FRAGMENT));
+            parse_str(parse_url($target, PHP_URL_QUERY), $query);
+            $this->assertSame('2027-02', $query['month']);
+            $this->assertSame($status, $query['status']);
+            $this->assertSame($view, $query['view'] ?? 'orders');
+
+            $result = $this->get($target)->assertOk();
+            $agenda = $this->schedulePageXPath($result->getContent());
+            $links = $agenda->query('//*[@id="schedule-agenda"]//button/@data-order-id');
+            $this->assertSame($references, array_map(fn ($node) => $node->value, iterator_to_array($links)), $label);
+            $agendas[$label] = $agenda;
+        }
+
+        $kitchen = $agendas['Kitchen load'];
+        $bellies = $kitchen->query('//*[@id="schedule-agenda"]//button[@data-order-id="TB-PICKUP"]');
+        foreach (['Regular', 'Spicy'] as $index => $flavor) {
+            $row = $bellies->item($index);
+            $this->assertStringContainsString($regular['package']['name'], $row->textContent);
+            $this->assertStringContainsString($flavor, $row->textContent);
+            $this->assertStringContainsString('2:15 PM', $row->textContent);
+            $this->assertStringStartsWith('2027-02-09', $kitchen->evaluate('string(.//time/@datetime)', $row));
+        }
+
+        $handoffs = $agendas['Hand-off plan'];
+        foreach (['Pickups' => 'TB-PICKUP', 'Deliveries' => 'TB-DELIVERY'] as $heading => $reference) {
+            $order = $handoffs->query('//*[@id="schedule-agenda"]//button[@data-order-id="'.$reference.'"]')->item(0);
+            $this->assertSame($heading, $handoffs->evaluate('normalize-space(preceding::*[self::h3 or self::h4][1])', $order));
+        }
+    }
+
+    #[TestWith(['unrecognized', 'orders'])]
+    #[TestWith([['kitchen'], 'orders'])]
+    #[TestWith(['kitchen', 'kitchen'])]
+    #[TestWith(['handoffs', 'handoffs'])]
+    public function test_empty_schedule_agendas_render_for_supported_and_unknown_views(string|array $requested, string $effective): void
+    {
+        $response = $this->get(route('admin.schedule', ['month' => '2027-02', 'view' => $requested]))
+            ->assertOk()->assertViewHas('scheduleView', $effective);
+        $page = $this->schedulePageXPath($response->getContent());
+        $this->assertCount(0, $page->query('//*[@id="schedule-agenda"]//button[@data-order-id]'));
+        $this->assertStringContainsStringIgnoringCase('no ', $page->evaluate('normalize-space(//*[@id="schedule-agenda"])'));
+    }
+
+    private function schedulePageXPath(string $html): DOMXPath
+    {
+        $document = new DOMDocument;
+        $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+
+        return new DOMXPath($document);
     }
 
     public function test_admin_can_update_an_order_status(): void
@@ -161,6 +309,78 @@ class AdminOrderPageTest extends TestCase
             'id' => $order->id,
             'status' => 'Confirmed',
         ]);
+    }
+
+    #[TestWith(['Completed', 'Unpaid', 0, 'Paid', 2000, 0])]
+    #[TestWith(['Completed', 'Deposit received', 500, 'Paid', 2000, 0])]
+    #[TestWith(['Confirmed', 'Deposit received', 500, 'Deposit received', 500, 1500])]
+    #[TestWith(['Pending confirmation', 'Unpaid', 0, 'Unpaid', 0, 2000])]
+    #[TestWith(['Cancelled', 'Deposit received', 500, 'Deposit received', 500, 1500])]
+    #[TestWith(['Declined', 'Deposit received', 300, 'Deposit received', 300, 1700])]
+    public function test_admin_payment_details_show_completed_orders_as_fully_paid(
+        string $status,
+        string $storedPayment,
+        int $storedAmount,
+        string $payment,
+        int $paid,
+        int $balance,
+    ): void {
+        Order::factory()->create(['status' => $status, 'payment_status' => $storedPayment, 'amount_paid' => $storedAmount, 'order_total' => 2000]);
+
+        $this->getJson(route('admin.orders.data', ['date' => 'all']))
+            ->assertOk()
+            ->assertJsonPath('orders.0.payment', $payment)
+            ->assertJsonPath('orders.0.amount_paid', $paid)
+            ->assertJsonPath('orders.0.remaining_balance', $balance);
+    }
+
+    #[TestWith(['admin.dashboard', 'inspector-content', ['order-schedule', 'order-items', 'order-total', 'order-status-actions', 'customer-name', 'customer-phone', 'payment-form']])]
+    #[TestWith(['admin.schedule', 'schedule-dialog', ['schedule-start', 'schedule-items', 'order-status-actions', 'schedule-customer', 'schedule-phone', 'schedule-call']])]
+    public function test_order_details_offer_status_actions_after_the_booking_summary_and_before_contact_details(string $route, string $containerId, array $expectedOrder): void
+    {
+        $response = $this->get(route($route))->assertOk();
+
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $container = $document->getElementById($containerId);
+        $this->assertNotNull($container);
+        $this->assertSame(session()->token(), $xpath->evaluate('string(//meta[@name="csrf-token"]/@content)'));
+        $response->assertSee(json_encode(route('admin.orders.status', ['order' => '__ORDER__'])), false);
+        $actions = [];
+        foreach ($xpath->query('.//button[@data-order-status]', $container) as $button) {
+            $actions[$button->getAttribute('data-from-status')][$button->getAttribute('data-order-status')] = trim($button->textContent);
+            $this->assertTrue($button->hasAttribute('hidden'));
+        }
+
+        $this->assertSame([
+            'Pending confirmation' => ['Confirmed' => 'Accept order', 'Declined' => 'Decline order'],
+            'Confirmed' => ['Completed' => 'Completed', 'Cancelled' => 'Cancelled'],
+        ], $actions);
+
+        $inspectorOrder = [];
+        foreach ($xpath->query('.//*[@id]', $container) as $element) {
+            $id = $element->getAttribute('id');
+            if (in_array($id, $expectedOrder, true)) {
+                $inspectorOrder[] = $id;
+            }
+        }
+        $this->assertSame($expectedOrder, $inspectorOrder);
+    }
+
+    public function test_outdated_status_action_returns_409_and_preserves_the_current_order(): void
+    {
+        Bus::fake([SendOrderEmail::class]);
+        $order = Order::factory()->create(['status' => 'Cancelled', 'amount_paid' => 100, 'email' => 'customer@example.com']);
+
+        $this->patchJson(route('admin.orders.status', $order), [
+            'status' => 'Completed',
+            'expected_status' => 'Confirmed',
+        ])->assertConflict();
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Cancelled', 'amount_paid' => 100, 'completed_at' => null]);
+        $this->assertDatabaseMissing('order_audits', ['order_id' => $order->id]);
+        Bus::assertNotDispatched(SendOrderEmail::class);
     }
 
     public function test_admin_can_edit_customer_order_details_without_changing_items_or_total(): void
@@ -429,9 +649,20 @@ class AdminOrderPageTest extends TestCase
             'email' => 'customer@example.com',
         ]);
 
+        $this->patchJson(route('admin.orders.payment', $order), ['amount_paid' => 500])->assertOk();
+        $this->patchJson(route('admin.orders.payment', $order), ['amount_paid' => 500])->assertOk();
+        $this->getJson(route('admin.dashboard.summary'))->assertOk()
+            ->assertJsonPath('dashboard.total_revenue', 500)
+            ->assertJsonPath('dashboard.month_revenue', 500);
+
         $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed'])
             ->assertOk()->assertJsonPath('order.status', 'Completed')->assertJsonPath('order.payment', 'Paid');
         $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed'])->assertOk();
+
+        $this->getJson(route('admin.dashboard.summary'))->assertOk()
+            ->assertJsonPath('dashboard.total_revenue', 2000)
+            ->assertJsonPath('dashboard.month_revenue', 2000)
+            ->assertJsonPath('dashboard.monthly.5.orders', 1);
 
         Bus::assertDispatched(SendOrderEmail::class, 1);
         Bus::assertDispatched(SendOrderEmail::class, fn (SendOrderEmail $job): bool => $job->orderId === $order->id
@@ -530,14 +761,16 @@ class AdminOrderPageTest extends TestCase
         ]);
     }
 
-    public function test_completed_order_payment_cannot_be_reduced(): void
+    #[TestWith(['Completed', 'Paid', 2000])]
+    #[TestWith(['Cancelled', 'Deposit received', 500])]
+    #[TestWith(['Declined', 'Deposit received', 300])]
+    public function test_closed_order_payments_cannot_be_changed(string $status, string $paymentStatus, int $paid): void
     {
         $order = Order::factory()->create([
-            'status' => 'Completed',
-            'payment_status' => 'Paid',
+            'status' => $status,
+            'payment_status' => $paymentStatus,
             'order_total' => 2000,
-            'amount_paid' => 2000,
-            'completed_at' => now(),
+            'amount_paid' => $paid,
         ]);
 
         $this->patchJson(route('admin.orders.payment', $order), [
@@ -547,8 +780,8 @@ class AdminOrderPageTest extends TestCase
 
         $this->assertDatabaseHas('orders', [
             'id' => $order->id,
-            'amount_paid' => 2000,
-            'payment_status' => 'Paid',
+            'amount_paid' => $paid,
+            'payment_status' => $paymentStatus,
         ]);
     }
 
@@ -757,6 +990,9 @@ class AdminOrderPageTest extends TestCase
             'completed_at' => now(),
         ]);
         Order::factory()->create([
+            'status' => 'Completed', 'payment_status' => 'Unpaid', 'amount_paid' => 0, 'order_total' => 2550,
+        ]);
+        Order::factory()->create([
             'status' => 'Pending confirmation',
             'payment_status' => 'Paid',
             'order_total' => 2550,
@@ -782,13 +1018,16 @@ class AdminOrderPageTest extends TestCase
         $this->get(route('admin.dashboard'))
             ->assertOk()
             ->assertViewHas('dashboard', function (array $dashboard): bool {
-                return $dashboard['total_revenue'] === 7300
-                    && $dashboard['month_revenue'] === 7300
-                    && $dashboard['monthly']->last()['revenue'] === 7300
-                    && $dashboard['average_order'] === 2950
-                    && $dashboard['completed'] === 1
+                return $dashboard['total_revenue'] === 9850
+                    && $dashboard['month_revenue'] === 9850
+                    && $dashboard['monthly']->last()['revenue'] === 9850
+                    && $dashboard['monthly']->last()['orders'] === 6
+                    && $dashboard['average_order'] === 2750
+                    && $dashboard['completed'] === 2
                     && $dashboard['pending'] === 1;
             })
+            ->assertSee('id="overview-total-revenue">₱9,850</strong>', false)
+            ->assertSee('id="report-total-revenue">₱9,850</strong>', false)
             ->assertSee('Total collected includes recorded deposits and full payments')
             ->assertSee('Collections by booking month');
     }
@@ -807,8 +1046,8 @@ class AdminOrderPageTest extends TestCase
         ]);
         Order::factory()->create([
             'status' => 'Completed',
-            'payment_status' => 'Paid',
-            'amount_paid' => 2000,
+            'payment_status' => 'Deposit received',
+            'amount_paid' => 500,
             'submitted_at' => '2026-04-01 00:00:00+00:00',
             'completed_at' => now(),
         ]);
@@ -878,21 +1117,31 @@ class AdminOrderPageTest extends TestCase
     {
         Order::factory()->count(50)->create(['status' => 'Pending confirmation']);
         Order::factory()->create([
-            'reference' => 'TB-EXPORT-CONFIRMED',
+            'reference' => 'TB-EXPORT-COMPLETED',
             'customer_name' => 'Export Match',
-            'status' => 'Confirmed',
+            'status' => 'Completed',
+            'payment_status' => 'Unpaid',
+            'amount_paid' => 0,
+            'order_total' => 2950,
+            'notes' => null,
         ]);
 
         $response = $this->get(route('admin.orders.export', [
             'q' => 'Export Match',
-            'status' => 'Confirmed',
+            'status' => 'Completed',
         ]));
 
         $response
             ->assertOk()
             ->assertHeader('content-type', 'text/csv; charset=UTF-8');
-        $this->assertStringContainsString('TB-EXPORT-CONFIRMED', $response->streamedContent());
-        $this->assertStringNotContainsString('Pending confirmation', $response->streamedContent());
+        $lines = explode("\n", trim($response->streamedContent()));
+        $this->assertCount(2, $lines);
+        [$header, $values] = array_map(fn (string $line): array => str_getcsv($line, ',', '"', ''), $lines);
+        $row = array_combine($header, $values);
+        $this->assertSame('TB-EXPORT-COMPLETED', $row['Order ID']);
+        $this->assertSame('Paid', $row['Payment Status']);
+        $this->assertSame('2950', $row['Amount Paid']);
+        $this->assertSame('0', $row['Remaining Balance']);
     }
 
     public function test_dashboard_data_endpoints_require_admin_authentication(): void
@@ -920,16 +1169,112 @@ class AdminOrderPageTest extends TestCase
         ));
     }
 
-    public function test_upcoming_filter_includes_future_bookings_beyond_next_week(): void
+    public function test_dashboard_defaults_to_upcoming_while_all_schedules_and_exports_include_the_past(): void
     {
-        $this->travelTo(CarbonImmutable::parse('2026-10-24 10:00:00', 'Asia/Manila'));
-        Order::factory()->create(['reference' => 'TB-TODAY', 'preferred_date' => '2026-10-24']);
+        $this->travelTo(CarbonImmutable::parse('2026-10-24 12:30:45', 'Asia/Manila'));
+        $today = Order::factory()->state(['preferred_date' => '2026-10-24']);
+        $today->create(['reference' => 'TB-TIE-NEW', 'preferred_time' => '13:00:00']);
+        $today->create(['reference' => 'TB-TIE-OLD', 'preferred_time' => '13:00', 'submitted_at' => now()->subDay()]);
+        $today->create(['reference' => 'TB-EARLIER', 'preferred_time' => '11:00']);
+        $today->create(['reference' => 'TB-RECENT', 'preferred_time' => '12:29']);
+        Order::factory()->create(['reference' => 'TB-YESTERDAY', 'preferred_date' => '2026-10-23']);
+        Order::factory()->create(['reference' => 'TB-TOMORROW', 'preferred_date' => '2026-10-25']);
+        $laterToday = $today->count(45)->create(['preferred_time' => '18:00']);
+        $today->create(['reference' => 'TB-NOW', 'preferred_time' => '12:30']);
+
+        $upcoming = [
+            'TB-NOW', 'TB-TIE-NEW', 'TB-TIE-OLD',
+            ...$laterToday->reverse()->pluck('reference')->all(),
+            'TB-TOMORROW',
+        ];
+        $allSchedules = [...$upcoming, 'TB-RECENT', 'TB-EARLIER', 'TB-YESTERDAY'];
+
+        $dashboard = $this->get(route('admin.dashboard'))->assertOk();
+        $first = $this->getJson(route('admin.orders.data', ['date' => 'all']))->assertOk();
+        $second = $this->getJson(route('admin.orders.data', ['date' => 'all', 'page' => 2]))->assertOk();
+        $export = $this->get(route('admin.orders.export', ['date' => 'all']))->assertOk();
+
+        $dashboard->assertSee('<option value="upcoming" selected>Upcoming</option>', false);
+        $this->assertSame($upcoming, $dashboard->viewData('orders')->pluck('id')->all());
+        $this->assertSame(49, $dashboard->viewData('ordersPagination')['total']);
+        $this->assertSame(1, $dashboard->viewData('ordersPagination')['last_page']);
+        $this->assertSame(52, $dashboard->viewData('dashboard')['total_orders']);
+        $this->assertSame(array_slice($allSchedules, 0, 50), array_column($first->json('orders'), 'id'));
+        $this->assertSame(array_slice($allSchedules, 50), array_column($second->json('orders'), 'id'));
+        preg_match_all('/^(TB-[^,\r\n]+),/m', $export->streamedContent(), $csvReferences);
+        $this->assertSame($allSchedules, $csvReferences[1]);
+    }
+
+    public function test_confirmed_overview_card_count_matches_confirmed_orders_on_all_schedules(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-10-28 12:00', 'Asia/Manila'));
+        $confirmed = Order::factory()->state(['status' => 'Confirmed']);
+        $confirmed->create(['reference' => 'TB-PAST', 'preferred_date' => '2026-10-01']);
+        $confirmed->create(['reference' => 'TB-NEAR', 'preferred_date' => '2026-10-29']);
+        $confirmed->create(['reference' => 'TB-DISTANT', 'preferred_date' => '2027-03-01']);
+        Order::factory()->create(['status' => 'Pending confirmation', 'preferred_date' => '2026-10-29']);
+        Order::factory()->create(['status' => 'Completed', 'preferred_date' => '2026-10-01']);
+
+        $dashboard = $this->get(route('admin.dashboard'))->assertOk();
+        $document = new DOMDocument;
+        $document->loadHTML($dashboard->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $card = $xpath->query('//*[@id="overview"]//a[@href="#orders/confirmed"]')->item(0);
+        $this->assertNotNull($card);
+        $this->assertSame('Confirmed orders', $xpath->evaluate('normalize-space(.//p)', $card));
+        $this->assertSame('All schedules', $xpath->evaluate('normalize-space(.//small)', $card));
+        $count = $xpath->evaluate('normalize-space(.//*[@id="overview-confirmed"])', $card);
+        $this->assertSame('3', $count);
+
+        $list = $this->getJson(route('admin.orders.data', ['status' => 'Confirmed', 'date' => 'all']))
+            ->assertOk()->assertJsonPath('pagination.total', (int) $count);
+        $this->assertSame(['TB-NEAR', 'TB-DISTANT', 'TB-PAST'], array_column($list->json('orders'), 'id'));
+    }
+
+    public function test_next_seven_days_filter_still_matches_confirmed_rows_and_csv_in_manila(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-10-28 00:30', 'Asia/Manila'));
+        $confirmed = Order::factory()->state(['status' => 'Confirmed']);
+        $confirmed->create(['reference' => 'TB-YESTERDAY', 'preferred_date' => '2026-10-27']);
+        $confirmed->create(['reference' => 'TB-EARLY-TODAY', 'preferred_date' => '2026-10-28', 'preferred_time' => '00:01']);
+        $confirmed->create(['reference' => 'TB-MIDWEEK', 'preferred_date' => '2026-11-01']);
+        $confirmed->create(['reference' => 'TB-DAY-SEVEN', 'preferred_date' => '2026-11-04', 'preferred_time' => '23:59']);
+        $confirmed->create(['reference' => 'TB-DAY-EIGHT', 'preferred_date' => '2026-11-05', 'preferred_time' => '00:00']);
+        Order::factory()->create(['reference' => 'TB-PENDING', 'preferred_date' => '2026-10-29']);
+        $filters = ['status' => 'Confirmed', 'date' => 'next7'];
+        $expectedReferences = ['TB-MIDWEEK', 'TB-DAY-SEVEN', 'TB-EARLY-TODAY'];
+
+        $this->getJson(route('admin.dashboard.summary'))->assertOk()->assertJsonPath('dashboard.upcoming_confirmed', 3);
+        $list = $this->getJson(route('admin.orders.data', $filters))->assertOk()->assertJsonPath('pagination.total', 3);
+        $export = $this->get(route('admin.orders.export', $filters))->assertOk();
+
+        $this->assertSame($expectedReferences, array_column($list->json('orders'), 'id'));
+        preg_match_all('/^(TB-[^,\r\n]+),/m', $export->streamedContent(), $csvReferences);
+        $this->assertSame($expectedReferences, $csvReferences[1]);
+    }
+
+    public function test_upcoming_filter_includes_the_current_manila_minute_and_later_bookings(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-10-24 12:30:45', 'Asia/Manila'));
+        $today = Order::factory()->state(['preferred_date' => '2026-10-24']);
+        $today->create(['reference' => 'TB-PAST', 'preferred_time' => '12:29']);
+        $today->create(['reference' => 'TB-NOW', 'preferred_time' => '12:30']);
+        $today->create(['reference' => 'TB-LATER-TODAY', 'preferred_time' => '13:00:00']);
         Order::factory()->create(['reference' => 'TB-FUTURE', 'preferred_date' => '2026-11-24']);
 
         $this->getJson(route('admin.orders.data', ['date' => 'upcoming']))
             ->assertOk()
-            ->assertJsonCount(1, 'orders')
-            ->assertJsonPath('orders.0.id', 'TB-FUTURE');
+            ->assertJsonCount(3, 'orders')
+            ->assertJsonPath('orders.0.id', 'TB-NOW')
+            ->assertJsonPath('orders.1.id', 'TB-LATER-TODAY')
+            ->assertJsonPath('orders.2.id', 'TB-FUTURE');
+
+        $this->getJson(route('admin.orders.data', ['date' => 'today']))
+            ->assertOk()
+            ->assertJsonCount(3, 'orders')
+            ->assertJsonPath('orders.0.id', 'TB-NOW')
+            ->assertJsonPath('orders.1.id', 'TB-LATER-TODAY')
+            ->assertJsonPath('orders.2.id', 'TB-PAST');
     }
 
     public function test_customer_totals_combine_name_case_variants_and_exclude_incomplete_orders(): void

@@ -1,12 +1,13 @@
 @php
     $draft ??= null;
     $packageCatalog = [
-        'barkadahan' => ['name' => 'The Bellyssimo Barkadahan', 'short_name' => 'Barkadahan', 'weight' => '3 kg', 'serves' => '8–10 pax', 'price' => 2000],
-        'salo-salo' => ['name' => 'Bellyssimo Salo-Salo', 'short_name' => 'Salo-Salo', 'weight' => '4 kg', 'serves' => '10–14 pax', 'price' => 2550],
-        'handaan' => ['name' => 'Bellyssimo Handaan', 'short_name' => 'Handaan', 'weight' => '5 kg', 'serves' => '15–18 pax', 'price' => 2950],
+        'barkadahan' => ['name' => 'The Bellyssimo Barkadahan', 'short_name' => 'Barkadahan', 'weight' => '3 kg', 'price' => 2000],
+        'salo-salo' => ['name' => 'Bellyssimo Salo-Salo', 'short_name' => 'Salo-Salo', 'weight' => '4 kg', 'price' => 2550],
+        'handaan' => ['name' => 'Bellyssimo Handaan', 'short_name' => 'Handaan', 'weight' => '5 kg', 'price' => 2950],
     ];
-    $requestedPackage = request('package', 'salo-salo');
-    $requestedPackage = array_key_exists($requestedPackage, $packageCatalog) ? $requestedPackage : 'salo-salo';
+    $requestedPackage = request('package');
+    $hasRequestedPackage = is_string($requestedPackage) && isset($packageCatalog[$requestedPackage]);
+    $requestedPackage = $hasRequestedPackage ? $requestedPackage : 'salo-salo';
     $draftItemsInput = old('items', $draft['items'] ?? [['package' => $requestedPackage, 'flavor' => 'Regular']]);
     $draftItemsInput = is_array($draftItemsInput) ? array_slice(array_values($draftItemsInput), 0, 20) : [];
     $draftItems = [];
@@ -23,7 +24,9 @@
     }
 
     $draftItems = $draftItems === [] ? [['package' => $requestedPackage, 'flavor' => 'Regular']] : $draftItems;
-    $selectedPackage = $draftItems[0]['package'];
+    if ($hasRequestedPackage && ! $errors->any() && ! request()->boolean('edit') && count($draftItems) === 1) {
+        $draftItems[0]['package'] = $requestedPackage;
+    }
     $selectedFulfillment = old('fulfillment', $draft['fulfillment'] ?? 'Pickup');
     $selectedFulfillment = in_array($selectedFulfillment, ['Pickup', 'Delivery'], true) ? $selectedFulfillment : 'Pickup';
     $selectedPaymentMethod = old('payment_method', $draft['payment_method'] ?? 'Cash');
@@ -62,7 +65,7 @@
     <link href="{{ asset('css/site-v3.css') }}?v={{ filemtime(public_path('css/site-v3.css')) }}" rel="stylesheet">
 </head>
 <body class="min-h-screen bg-cream font-sans text-ink antialiased selection:bg-gold/60">
-    <x-site-header active="order" />
+    <x-site-header active="order" :booking-dialog="true" />
 
     <main class="pt-20">
         <section aria-label="Booking hero" class="relative isolate min-h-[520px] overflow-hidden py-14 md:min-h-[580px] md:py-20">
@@ -104,19 +107,17 @@
             <div class="mb-9 max-w-2xl">
                 <p class="text-xs font-extrabold uppercase tracking-[0.2em] text-rust">Step 1 • Explore the packages</p>
                 <h2 class="mt-2 font-display text-3xl font-extrabold text-wine md:text-4xl">Mix and match your feast</h2>
-                <p class="mt-3 leading-7 text-muted">Choose a starting package here. In the booking form, every belly can have a different package size and its own Regular or Spicy flavor.</p>
+                <p class="mt-3 leading-7 text-muted">Choose a package to open your booking form. You can mix sizes and flavors in one order.</p>
             </div>
 
             <div class="grid gap-6 lg:grid-cols-3">
-                <label class="package-card relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 border-transparent bg-white shadow-lg shadow-wine/5 transition duration-300">
-                    <input class="peer sr-only" type="radio" name="package-card" value="barkadahan" data-package-label="The Bellyssimo Barkadahan" data-price="2000" data-serves="8–10 pax" @checked($selectedPackage === 'barkadahan')>
+                <button type="button" data-booking-package="barkadahan" aria-label="Book the Bellyssimo Barkadahan package" aria-haspopup="dialog" aria-controls="booking-form" class="package-card relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 border-transparent bg-white shadow-lg shadow-wine/5 transition duration-300">
                     <picture>
                         <source type="image/avif" srcset="{{ asset('images/lechon-barkadahan-3kg-480.avif') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.avif') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
                         <source type="image/webp" srcset="{{ asset('images/lechon-barkadahan-3kg-480.webp') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.webp') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
                         <img class="h-48 w-full object-cover object-center" src="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }}" srcset="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.jpg') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="The Bellyssimo Barkadahan lechon belly with three sliced portions showing lemongrass and spices">
                     </picture>
                     <span class="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-wine shadow">3 KG</span>
-                    <span class="absolute right-4 top-4 hidden size-8 place-items-center rounded-full bg-rust text-white peer-checked:grid"><span aria-hidden="true" class="material-symbols-outlined text-lg">check</span></span>
                     <span class="flex flex-1 flex-col p-6">
                         <span class="text-xs font-bold uppercase tracking-wider text-rust">Barkada gatherings</span>
                         <span class="mt-1 font-display text-2xl font-bold text-wine">The Bellyssimo Barkadahan</span>
@@ -126,10 +127,9 @@
                             <span class="font-display text-3xl font-extrabold text-wine">₱2,000</span>
                         </span>
                     </span>
-                </label>
+                </button>
 
-                <label class="package-card relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 border-rust bg-white shadow-xl shadow-wine/10 transition duration-300 lg:-translate-y-2">
-                    <input class="peer sr-only" type="radio" name="package-card" value="salo-salo" data-package-label="Bellyssimo Salo-Salo" data-price="2550" data-serves="10–14 pax" @checked($selectedPackage === 'salo-salo')>
+                <button type="button" data-booking-package="salo-salo" aria-label="Book the Bellyssimo Salo-Salo package" aria-haspopup="dialog" aria-controls="booking-form" class="package-card relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 border-rust bg-white shadow-xl shadow-wine/10 transition duration-300 lg:-translate-y-2">
                     <span class="absolute inset-x-0 top-0 z-10 bg-rust py-1.5 text-center text-[11px] font-extrabold uppercase tracking-widest text-white">Most popular</span>
                     <picture>
                         <source type="image/avif" srcset="{{ asset('images/lechon-salo-salo-4kg-480.avif') }} 480w, {{ asset('images/lechon-salo-salo-4kg-960.avif') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
@@ -137,7 +137,6 @@
                         <img class="h-48 w-full object-cover object-center" src="{{ asset('images/lechon-salo-salo-4kg-480.jpg') }}" srcset="{{ asset('images/lechon-salo-salo-4kg-480.jpg') }} 480w, {{ asset('images/lechon-salo-salo-4kg-960.jpg') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="Bellyssimo Salo-Salo lechon belly with four sliced portions showing lemongrass and spices">
                     </picture>
                     <span class="absolute left-4 top-10 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-wine shadow">4 KG</span>
-                    <span class="absolute right-4 top-10 hidden size-8 place-items-center rounded-full bg-rust text-white peer-checked:grid"><span aria-hidden="true" class="material-symbols-outlined text-lg">check</span></span>
                     <span class="flex flex-1 flex-col p-6">
                         <span class="text-xs font-bold uppercase tracking-wider text-rust">Family gathering size</span>
                         <span class="mt-1 font-display text-2xl font-bold text-wine">Bellyssimo Salo-Salo</span>
@@ -147,17 +146,15 @@
                             <span class="font-display text-3xl font-extrabold text-wine">₱2,550</span>
                         </span>
                     </span>
-                </label>
+                </button>
 
-                <label class="package-card relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 border-transparent bg-white shadow-lg shadow-wine/5 transition duration-300">
-                    <input class="peer sr-only" type="radio" name="package-card" value="handaan" data-package-label="Bellyssimo Handaan" data-price="2950" data-serves="15–18 pax" @checked($selectedPackage === 'handaan')>
+                <button type="button" data-booking-package="handaan" aria-label="Book the Bellyssimo Handaan package" aria-haspopup="dialog" aria-controls="booking-form" class="package-card relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border-2 border-transparent bg-white shadow-lg shadow-wine/5 transition duration-300">
                     <picture>
                         <source type="image/avif" srcset="{{ asset('images/lechon-handaan-5kg-480.avif') }} 480w, {{ asset('images/lechon-handaan-5kg-960.avif') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
                         <source type="image/webp" srcset="{{ asset('images/lechon-handaan-5kg-480.webp') }} 480w, {{ asset('images/lechon-handaan-5kg-960.webp') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
                         <img class="h-48 w-full object-cover object-center" src="{{ asset('images/lechon-handaan-5kg-480.jpg') }}" srcset="{{ asset('images/lechon-handaan-5kg-480.jpg') }} 480w, {{ asset('images/lechon-handaan-5kg-960.jpg') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="Bellyssimo Handaan feast with five sliced lechon belly portions showing lemongrass and spices">
                     </picture>
                     <span class="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-wine shadow">5 KG</span>
-                    <span class="absolute right-4 top-4 hidden size-8 place-items-center rounded-full bg-rust text-white peer-checked:grid"><span aria-hidden="true" class="material-symbols-outlined text-lg">check</span></span>
                     <span class="flex flex-1 flex-col p-6">
                         <span class="text-xs font-bold uppercase tracking-wider text-rust">Fiesta and party size</span>
                         <span class="mt-1 font-display text-2xl font-bold text-wine">Bellyssimo Handaan</span>
@@ -167,157 +164,162 @@
                             <span class="font-display text-3xl font-extrabold text-wine">₱2,950</span>
                         </span>
                     </span>
-                </label>
+                </button>
             </div>
         </section>
 
-        <section id="booking-form" class="bg-paper py-14 lg:py-20">
-            <div class="mx-auto max-w-4xl px-4 md:px-8 lg:px-14">
-                <div>
-                    <div class="rounded-3xl bg-white p-6 shadow-xl shadow-wine/5 md:p-8">
-                        <p class="text-xs font-extrabold uppercase tracking-[0.2em] text-rust">Step 2 • Your details</p>
-                        <h2 class="mt-2 font-display text-3xl font-extrabold text-wine">Prepare your booking request</h2>
-                        <p class="mt-3 text-sm leading-6 text-muted">Complete the form to create a request summary. You’ll still need to send it to Toño’s Bellyssimo for availability checking.</p>
+    </main>
 
-                        @if ($errors->any())
-                            <div class="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
-                                <p class="font-bold">Please review the following details:</p>
-                                <ul class="mt-2 list-disc space-y-1 pl-5">
-                                    @foreach ($errors->all() as $error)
-                                        <li>{{ $error }}</li>
-                                    @endforeach
-                                </ul>
-                            </div>
-                        @endif
+    <dialog id="booking-form" aria-labelledby="booking-title" @if ($errors->any() || request()->boolean('edit') || $hasRequestedPackage) data-open-on-load @endif>
+        <header class="booking-dialog-header">
+            <div>
+                <p class="text-xs font-extrabold uppercase tracking-[0.2em] text-rust">Step 2 • Your details</p>
+                <h1 id="booking-title" class="mt-2 font-display text-2xl font-extrabold text-wine">Prepare your booking request</h1>
+            </div>
+            <form method="dialog">
+                <button type="submit" id="close-booking" aria-label="Close booking form" autofocus>
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </form>
+        </header>
+        <div class="booking-dialog-body">
+            <p class="text-sm leading-6 text-muted">On the next screen, review your order before sending your booking request.</p>
 
-                        <form class="mt-8 space-y-6" id="order-form" method="POST" action="{{ route('order.confirm') }}">
-                            @csrf
-                            <fieldset>
-                                <legend class="text-sm font-bold text-ink">Your belly orders</legend>
-                                <p class="mt-1 text-xs leading-5 text-muted">Choose the package and flavor separately for every lechon belly. You can add up to 20 bellies in one request.</p>
-                                <div class="mt-4 space-y-4" id="order-item-list"></div>
-                                <button class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-rust/35 bg-gold/10 px-4 py-3.5 text-sm font-extrabold text-wine transition hover:border-rust hover:bg-gold/20 focus:outline-none focus:ring-4 focus:ring-rust/10" id="add-order-item" type="button">
-                                    <span aria-hidden="true" class="material-symbols-outlined">add_circle</span>
-                                    Add Another Belly
-                                </button>
-                                <p class="mt-2 text-xs leading-5 text-muted" id="order-limit-note">Each added belly may use a different Barkadahan, Salo-Salo, or Handaan package.</p>
-                            </fieldset>
+            @if ($errors->any())
+                <div class="mt-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800" role="alert">
+                    <p class="font-bold">Please review the following details:</p>
+                    <ul class="mt-2 list-disc space-y-1 pl-5">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
-                            <fieldset>
-                                <legend class="mb-3 text-sm font-bold text-ink">Pickup or delivery</legend>
-                                <div class="grid gap-3 sm:grid-cols-2">
-                                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
-                                        <input class="mt-1 size-4 accent-rust" type="radio" name="fulfillment" value="Pickup" @checked($selectedFulfillment === 'Pickup')>
-                                        <span>
-                                            <span class="block font-bold text-wine">Pickup</span>
-                                            <span class="text-xs leading-5 text-muted">No fulfillment fee</span>
-                                        </span>
-                                    </label>
-                                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
-                                        <input class="mt-1 size-4 accent-rust" type="radio" name="fulfillment" value="Delivery" @checked($selectedFulfillment === 'Delivery')>
-                                        <span>
-                                            <span class="block font-bold text-wine">Delivery</span>
-                                            <span class="text-xs leading-5 text-muted">Customer shoulders the location-based fee</span>
-                                        </span>
-                                    </label>
-                                </div>
+            <form class="mt-8 space-y-6" id="order-form" method="POST" action="{{ route('order.confirm') }}">
+                @csrf
+                <fieldset>
+                    <legend class="text-sm font-bold text-ink">Your belly orders</legend>
+                    <p class="mt-1 text-xs leading-5 text-muted">Choose the package and flavor separately for every lechon belly. You can add up to 20 bellies in one request.</p>
+                    <div class="mt-4 space-y-4" id="order-item-list"></div>
+                    <button class="mt-4 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-rust/35 bg-gold/10 px-4 py-3.5 text-sm font-extrabold text-wine transition hover:border-rust hover:bg-gold/20 focus:outline-none focus:ring-4 focus:ring-rust/10" id="add-order-item" type="button">
+                        <span aria-hidden="true" class="material-symbols-outlined">add_circle</span>
+                        Add Another Belly
+                    </button>
+                    <p class="mt-2 text-xs leading-5 text-muted" id="order-limit-note">Each added belly may use a different Barkadahan, Salo-Salo, or Handaan package.</p>
+                </fieldset>
 
-                                <div @class(['mt-3 rounded-xl border border-rust/15 bg-gold/15 p-4', 'hidden' => $selectedFulfillment === 'Delivery']) id="pickup-details">
-                                    <p class="text-xs font-extrabold uppercase tracking-wider text-rust">Bellyssimo Pick-Up Location</p>
-                                    <p class="mt-1 font-bold text-wine">Perayra Village, Maningcol, Ozamiz City</p>
-                                    <a class="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-rust underline decoration-rust/30 underline-offset-4 hover:text-wine" href="https://maps.app.goo.gl/3XZ87Ep9kWLDPzh47" rel="noopener noreferrer" target="_blank">
-                                        <span aria-hidden="true" class="material-symbols-outlined text-lg">location_on</span>
-                                        Open in Google Maps
-                                    </a>
-                                </div>
-
-                                <div @class(['mt-3', 'hidden' => $selectedFulfillment !== 'Delivery']) id="delivery-details">
-                                    <label class="block text-sm font-bold text-ink" for="delivery-location">Delivery location
-                                        <textarea class="mt-2 min-h-24 w-full resize-y rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" id="delivery-location" name="delivery_location" maxlength="300" placeholder="Barangay, street, landmark, and city">{{ old('delivery_location', $draft['delivery_location'] ?? '') }}</textarea>
-                                    </label>
-                                    <p class="mt-2 text-xs leading-5 text-muted">Delivery fee will be shouldered by the customer.</p>
-                                </div>
-                            </fieldset>
-
-                            <fieldset>
-                                <legend class="mb-3 text-sm font-bold text-ink">Payment option</legend>
-                                <div class="grid gap-3 sm:grid-cols-2">
-                                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
-                                        <input class="mt-1 size-4 accent-rust" type="radio" name="payment_method" value="Cash" required @checked($selectedPaymentMethod === 'Cash')>
-                                        <span class="flex gap-3">
-                                            <span aria-hidden="true" class="material-symbols-outlined text-rust">payments</span>
-                                            <span>
-                                                <span class="block font-bold text-wine">Cash</span>
-                                                <span class="text-xs leading-5 text-muted">Pay at the confirmed pickup or delivery hand-off.</span>
-                                            </span>
-                                        </span>
-                                    </label>
-                                    <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
-                                        <input class="mt-1 size-4 accent-rust" type="radio" name="payment_method" value="GCash" required @checked($selectedPaymentMethod === 'GCash')>
-                                        <span class="flex gap-3">
-                                            <span aria-hidden="true" class="material-symbols-outlined text-rust">account_balance_wallet</span>
-                                            <span>
-                                                <span class="block font-bold text-wine">GCash</span>
-                                                <span class="text-xs leading-5 text-muted">GCash payment details will be sent to your email after your booking is confirmed.</span>
-                                            </span>
-                                        </span>
-                                    </label>
-                                </div>
-                                <p class="mt-2 text-xs leading-5 text-muted">Your selection records your preferred payment method. No payment is collected while sending this booking request.</p>
-                            </fieldset>
-
-                            <div class="grid gap-5 sm:grid-cols-2">
-                                <label class="block text-sm font-bold text-ink">First name <span aria-hidden="true" style="color: #b91c1c;">*</span>
-                                    <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="text" name="first_name" autocomplete="given-name" required maxlength="60" value="{{ $draftFirstName }}" placeholder="e.g. Juan">
-                                </label>
-                                <label class="block text-sm font-bold text-ink">Last name <span aria-hidden="true" style="color: #b91c1c;">*</span>
-                                    <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="text" name="last_name" autocomplete="family-name" required maxlength="60" value="{{ $draftLastName }}" placeholder="e.g. Dela Cruz">
-                                </label>
-                                <label class="block text-sm font-bold text-ink sm:col-span-2">Contact number <span aria-hidden="true" style="color: #b91c1c;">*</span>
-                                    <span class="mt-2 flex overflow-hidden rounded-xl border border-wine/15 bg-cream transition focus-within:border-rust focus-within:ring-4 focus-within:ring-rust/10">
-                                        <span class="flex items-center border-r border-wine/10 bg-blush px-4 font-extrabold text-wine">+63</span>
-                                        <input class="min-w-0 flex-1 bg-transparent px-4 py-3 font-normal outline-none" type="tel" name="contact_number" autocomplete="tel-national" required inputmode="numeric" pattern="9[0-9]{9}" maxlength="10" value="{{ $draftContactNumber }}" placeholder="917 123 4567" aria-describedby="contact-number-note">
-                                    </span>
-                                    <span class="mt-2 block text-xs font-normal leading-5 text-muted" id="contact-number-note">Do not include the first 0. Enter the 10-digit mobile number starting with 9.</span>
-                                </label>
-                                <label class="block text-sm font-bold text-ink sm:col-span-2">Email address <span aria-hidden="true" style="color: #b91c1c;">*</span>
-                                    <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="email" name="email" autocomplete="email" required maxlength="254" value="{{ $draftEmail }}" placeholder="e.g. juan@example.com" aria-describedby="email-note">
-                                    <span class="mt-2 block text-xs font-normal leading-5 text-muted" id="email-note">Your booking confirmation and future status updates will be sent here.</span>
-                                </label>
-                                <label class="block text-sm font-bold text-ink">Preferred date <span aria-hidden="true" style="color: #b91c1c;">*</span>
-                                    <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="date" name="preferred_date" required value="{{ old('preferred_date', $draft['preferred_date'] ?? '') }}">
-                                    <span class="mt-2 block text-xs font-normal leading-5 text-muted">Please book at least 24 hours before your preferred pickup or delivery schedule.</span>
-                                </label>
-                                <label class="block text-sm font-bold text-ink">Preferred pickup or delivery time <span aria-hidden="true" style="color: #b91c1c;">*</span>
-                                    <select class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" name="preferred_time" required>
-                                        <option value="">Choose a pickup or delivery time</option>
-                                        @foreach ($preferredTimeOptions as $timeOption)
-                                            <option value="{{ $timeOption['value'] }}" @selected($selectedPreferredTime === $timeOption['value'])>{{ $timeOption['label'] }}</option>
-                                        @endforeach
-                                    </select>
-                                    <span class="mt-2 block text-xs font-normal leading-5 text-muted">Select the time you want to pick up your order or receive the delivery. Available from 11:00 AM to 7:00 PM.</span>
-                                </label>
-                            </div>
-
-                            <label class="block text-sm font-bold text-ink">Notes <span class="font-normal text-muted">(optional)</span>
-                                <textarea class="mt-2 min-h-28 w-full resize-y rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" name="notes" maxlength="300" placeholder="Share any details you want the team to know.">{{ old('notes', $draft['notes'] ?? '') }}</textarea>
-                            </label>
-
-                            <div class="rounded-xl bg-blush p-4 text-sm leading-6 text-muted">
-                                <strong class="text-wine">Booking request only:</strong> submitting this form does not confirm your order. Your preferred schedule remains subject to availability until Toño’s Bellyssimo confirms it directly.
-                            </div>
-
-                            <button class="flex w-full items-center justify-center gap-2 rounded-xl bg-wine-soft px-5 py-4 font-bold text-white shadow-lg shadow-wine/15 transition hover:bg-rust focus:outline-none focus:ring-4 focus:ring-gold/50" type="submit">
-                                <span aria-hidden="true" class="material-symbols-outlined">receipt_long</span>
-                                Review Booking Request
-                            </button>
-                        </form>
+                <fieldset>
+                    <legend class="mb-3 text-sm font-bold text-ink">Pickup or delivery</legend>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
+                            <input class="mt-1 size-4 accent-rust" type="radio" name="fulfillment" value="Pickup" @checked($selectedFulfillment === 'Pickup')>
+                            <span>
+                                <span class="block font-bold text-wine">Pickup</span>
+                                <span class="text-xs leading-5 text-muted">No fulfillment fee</span>
+                            </span>
+                        </label>
+                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
+                            <input class="mt-1 size-4 accent-rust" type="radio" name="fulfillment" value="Delivery" @checked($selectedFulfillment === 'Delivery')>
+                            <span>
+                                <span class="block font-bold text-wine">Delivery</span>
+                                <span class="text-xs leading-5 text-muted">Customer shoulders the location-based fee</span>
+                            </span>
+                        </label>
                     </div>
+
+                    <div @class(['mt-3 rounded-xl border border-rust/15 bg-gold/15 p-4', 'hidden' => $selectedFulfillment === 'Delivery']) id="pickup-details">
+                        <p class="text-xs font-extrabold uppercase tracking-wider text-rust">Bellyssimo Pick-Up Location</p>
+                        <p class="mt-1 font-bold text-wine">{{ config('store.pickup_location') }}</p>
+                        <a class="mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-rust underline decoration-rust/30 underline-offset-4 hover:text-wine" href="{{ config('store.pickup_map_url') }}" rel="noopener noreferrer" target="_blank">
+                            <span aria-hidden="true" class="material-symbols-outlined text-lg">location_on</span>
+                            Open in Google Maps
+                        </a>
+                    </div>
+
+                    <div @class(['mt-3', 'hidden' => $selectedFulfillment !== 'Delivery']) id="delivery-details">
+                        <label class="block text-sm font-bold text-ink" for="delivery-location">Delivery location
+                            <textarea class="mt-2 min-h-24 w-full resize-y rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" id="delivery-location" name="delivery_location" maxlength="300" placeholder="Barangay, street, landmark, and city">{{ old('delivery_location', $draft['delivery_location'] ?? '') }}</textarea>
+                        </label>
+                        <p class="mt-2 text-xs leading-5 text-muted">Delivery fee will be shouldered by the customer.</p>
+                    </div>
+                </fieldset>
+
+                <fieldset>
+                    <legend class="mb-3 text-sm font-bold text-ink">Payment option</legend>
+                    <div class="grid gap-3 sm:grid-cols-2">
+                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
+                            <input class="mt-1 size-4 accent-rust" type="radio" name="payment_method" value="Cash" required @checked($selectedPaymentMethod === 'Cash')>
+                            <span class="flex gap-3">
+                                <span aria-hidden="true" class="material-symbols-outlined text-rust">payments</span>
+                                <span>
+                                    <span class="block font-bold text-wine">Cash</span>
+                                    <span class="text-xs leading-5 text-muted">Pay at the confirmed pickup or delivery hand-off.</span>
+                                </span>
+                            </span>
+                        </label>
+                        <label class="flex cursor-pointer items-start gap-3 rounded-xl border border-wine/10 bg-cream p-4 has-checked:border-rust has-checked:ring-2 has-checked:ring-rust/15">
+                            <input class="mt-1 size-4 accent-rust" type="radio" name="payment_method" value="GCash" required @checked($selectedPaymentMethod === 'GCash')>
+                            <span class="flex gap-3">
+                                <span aria-hidden="true" class="material-symbols-outlined text-rust">account_balance_wallet</span>
+                                <span>
+                                    <span class="block font-bold text-wine">GCash</span>
+                                    <span class="text-xs leading-5 text-muted">GCash payment details will be sent to your email after your booking is confirmed.</span>
+                                </span>
+                            </span>
+                        </label>
+                    </div>
+                    <p class="mt-2 text-xs leading-5 text-muted">Your selection records your preferred payment method. No payment is collected while sending this booking request.</p>
+                </fieldset>
+
+                <div class="grid gap-5 sm:grid-cols-2">
+                    <label class="block text-sm font-bold text-ink">First name <span aria-hidden="true" style="color: #b91c1c;">*</span>
+                        <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="text" name="first_name" autocomplete="given-name" required maxlength="60" value="{{ $draftFirstName }}" placeholder="e.g. Juan">
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Last name <span aria-hidden="true" style="color: #b91c1c;">*</span>
+                        <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="text" name="last_name" autocomplete="family-name" required maxlength="60" value="{{ $draftLastName }}" placeholder="e.g. Dela Cruz">
+                    </label>
+                    <label class="block text-sm font-bold text-ink sm:col-span-2">Contact number <span aria-hidden="true" style="color: #b91c1c;">*</span>
+                        <span class="mt-2 flex overflow-hidden rounded-xl border border-wine/15 bg-cream transition focus-within:border-rust focus-within:ring-4 focus-within:ring-rust/10">
+                            <span class="flex items-center border-r border-wine/10 bg-blush px-4 font-extrabold text-wine">+63</span>
+                            <input class="min-w-0 flex-1 bg-transparent px-4 py-3 font-normal outline-none" type="tel" name="contact_number" autocomplete="tel-national" required inputmode="numeric" pattern="9[0-9]{9}" maxlength="10" value="{{ $draftContactNumber }}" placeholder="917 123 4567" aria-describedby="contact-number-note">
+                        </span>
+                        <span class="mt-2 block text-xs font-normal leading-5 text-muted" id="contact-number-note">Do not include the first 0. Enter the 10-digit mobile number starting with 9.</span>
+                    </label>
+                    <label class="block text-sm font-bold text-ink sm:col-span-2">Email address <span aria-hidden="true" style="color: #b91c1c;">*</span>
+                        <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="email" name="email" autocomplete="email" required maxlength="254" value="{{ $draftEmail }}" placeholder="e.g. juan@example.com" aria-describedby="email-note">
+                        <span class="mt-2 block text-xs font-normal leading-5 text-muted" id="email-note">Your booking confirmation and future status updates will be sent here.</span>
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Preferred date <span aria-hidden="true" style="color: #b91c1c;">*</span>
+                        <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="date" name="preferred_date" required value="{{ old('preferred_date', $draft['preferred_date'] ?? '') }}">
+                        <span class="mt-2 block text-xs font-normal leading-5 text-muted">Please book at least 24 hours before your preferred pickup or delivery schedule.</span>
+                    </label>
+                    <label class="block text-sm font-bold text-ink">Preferred pickup or delivery time <span aria-hidden="true" style="color: #b91c1c;">*</span>
+                        <select class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" name="preferred_time" required>
+                            <option value="">Choose a pickup or delivery time</option>
+                            @foreach ($preferredTimeOptions as $timeOption)
+                                <option value="{{ $timeOption['value'] }}" @selected($selectedPreferredTime === $timeOption['value'])>{{ $timeOption['label'] }}</option>
+                            @endforeach
+                        </select>
+                        <span class="mt-2 block text-xs font-normal leading-5 text-muted">Select the time you want to pick up your order or receive the delivery. Available from 11:00 AM to 7:00 PM.</span>
+                    </label>
                 </div>
 
-            </div>
-        </section>
-    </main>
+                <label class="block text-sm font-bold text-ink">Notes <span class="font-normal text-muted">(optional)</span>
+                    <textarea class="mt-2 min-h-28 w-full resize-y rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" name="notes" maxlength="300" placeholder="Share any details you want the team to know.">{{ old('notes', $draft['notes'] ?? '') }}</textarea>
+                </label>
+
+                <div class="rounded-xl bg-blush p-4 text-sm leading-6 text-muted">
+                    <strong class="text-wine">Booking request only:</strong> submitting this form does not confirm your order. Your preferred schedule remains subject to availability until Toño’s Bellyssimo confirms it directly.
+                </div>
+
+                <button class="flex w-full items-center justify-center gap-2 rounded-xl bg-wine-soft px-5 py-4 font-bold text-white shadow-lg shadow-wine/15 transition hover:bg-rust focus:outline-none focus:ring-4 focus:ring-gold/50" type="submit">
+                    <span aria-hidden="true" class="material-symbols-outlined">receipt_long</span>
+                    Proceed Order
+                </button>
+            </form>
+        </div>
+    </dialog>
 
     <footer class="bg-blush px-4 py-10 text-center md:px-8">
         <p class="font-display text-xl font-extrabold text-wine">Toño’s Bellyssimo</p>
@@ -327,7 +329,7 @@
 
     <script>
         const packageCatalog = {{ Js::from($packageCatalog) }};
-        const packageInputs = [...document.querySelectorAll('input[name="package-card"]')];
+        const bookingDialog = document.getElementById('booking-form');
         const fulfillmentInputs = [...document.querySelectorAll('input[name="fulfillment"]')];
         const orderItemList = document.querySelector('#order-item-list');
         const addOrderItemButton = document.querySelector('#add-order-item');
@@ -338,9 +340,7 @@
         const pesos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
         let orderItems = {{ Js::from($draftItems) }};
 
-        function selectedStarterPackage() {
-            return packageInputs.find((input) => input.checked)?.value ?? 'salo-salo';
-        }
+        let starterPackage = orderItems[0].package;
 
         function selectedFulfillment() {
             return fulfillmentInputs.find((input) => input.checked)?.value ?? 'Pickup';
@@ -377,7 +377,6 @@
                                 <select class="mt-2 w-full rounded-xl border border-wine/15 bg-white px-3 py-3 text-sm font-bold normal-case tracking-normal text-wine outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" name="items[${index}][package]" data-item-index="${index}" data-item-field="package" required>
                                     ${packageOptions(item.package)}
                                 </select>
-                                <span class="mt-2 block font-normal normal-case tracking-normal text-muted">${packageDetails.serves} • ${pesos.format(packageDetails.price)}</span>
                             </label>
                             <fieldset>
                                 <legend class="text-xs font-bold uppercase tracking-wider text-muted">Flavor</legend>
@@ -422,12 +421,22 @@
             renderOrderItems();
         }
 
-        packageInputs.forEach((input) => input.addEventListener('change', () => {
-            if (orderItems.length === 1) {
-                orderItems[0].package = input.value;
-                renderOrder();
-            }
-        }));
+        document.querySelectorAll('[data-booking-package]').forEach((button) => {
+            button.addEventListener('click', () => {
+                starterPackage = button.dataset.bookingPackage;
+                if (orderItems.length === 1) {
+                    orderItems[0].package = starterPackage;
+                    renderOrder();
+                }
+                bookingDialog.showModal();
+            });
+        });
+        document.querySelectorAll('a[href="#booking-form"]').forEach((link) => {
+            link.addEventListener('click', (event) => {
+                event.preventDefault();
+                bookingDialog.showModal();
+            });
+        });
         orderItemList.addEventListener('change', (event) => {
             const itemIndex = Number(event.target.dataset.itemIndex);
             const itemField = event.target.dataset.itemField;
@@ -438,6 +447,8 @@
 
             orderItems[itemIndex][itemField] = event.target.value;
             renderOrder();
+            const selectedField = itemField === 'flavor' ? ':checked' : '';
+            orderItemList.querySelector(`[data-item-index="${itemIndex}"][data-item-field="${itemField}"]${selectedField}`).focus();
         });
         orderItemList.addEventListener('click', (event) => {
             const removeButton = event.target.closest('[data-remove-index]');
@@ -454,7 +465,7 @@
                 return;
             }
 
-            orderItems.push({ package: selectedStarterPackage(), flavor: 'Regular' });
+            orderItems.push({ package: starterPackage, flavor: 'Regular' });
             renderOrder();
         });
         fulfillmentInputs.forEach((input) => input.addEventListener('change', updateFulfillmentDetails));
@@ -484,6 +495,9 @@
         updateAvailableBookingTimes();
         renderOrder();
         updateFulfillmentDetails();
+        if (bookingDialog.hasAttribute('data-open-on-load') || window.location.hash === '#booking-form') {
+            bookingDialog.showModal();
+        }
     </script>
 </body>
 </html>

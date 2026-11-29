@@ -5,8 +5,12 @@ namespace Tests\Feature\Http\Controllers;
 use App\Jobs\SendOrderEmail;
 use App\Services\OrderEmailService;
 use Carbon\CarbonImmutable;
+use DOMDocument;
+use DOMElement;
+use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 class OrderControllerTest extends TestCase
@@ -62,12 +66,11 @@ class OrderControllerTest extends TestCase
             ->assertSee('>7:00 PM</option>', false)
             ->assertDontSee('<option value="10:30">', false)
             ->assertDontSee('<option value="19:30">', false)
-            ->assertSee('Perayra Village, Maningcol, Ozamiz City')
-            ->assertSee('https://maps.app.goo.gl/3XZ87Ep9kWLDPzh47', false)
-            ->assertSee('Review Booking Request')
-            ->assertSee('action="'.route('order.confirm').'"', false)
+            ->assertSee('Bañadero, Ozamiz')
+            ->assertSee('href="https://maps.app.goo.gl/ce2yt66mQ76UZpc49"', false)
             ->assertSee('name="items[${index}][package]"', false)
             ->assertSee('name="items[${index}][flavor]"', false)
+            ->assertDontSee('packageDetails.serves', false)
             ->assertDontSee('Your feast')
             ->assertDontSee('Mixed Belly Order')
             ->assertDontSee('id="summary-items"', false)
@@ -82,6 +85,38 @@ class OrderControllerTest extends TestCase
             ->assertSee('Call Toño’s Bellyssimo at 0976-2271-228')
             ->assertSee('href="tel:+639762271228"', false)
             ->assertSee('https://www.facebook.com/profile.php?id=61572029845712', false);
+
+        $dialog = $this->bookingDialog($response);
+        $xpath = new DOMXPath($dialog->ownerDocument);
+        $this->assertFalse($dialog->hasAttribute('data-open-on-load'));
+        $this->assertNotSame('', $xpath->evaluate('normalize-space(.//*[@id=ancestor::dialog/@aria-labelledby])', $dialog));
+        $form = $xpath->query('.//form[.//input[@name="first_name"]]', $dialog)->item(0);
+        $this->assertNotNull($form, 'The dialog must contain the customer details form.');
+        $this->assertSame('POST', strtoupper($form->getAttribute('method')));
+        $this->assertSame(route('order.confirm'), $form->getAttribute('action'));
+        $this->assertStringContainsString('Proceed Order', $xpath->evaluate('normalize-space(.//button[@type="submit"])', $form));
+    }
+
+    public function test_customers_can_reopen_their_saved_booking_details_from_confirmation(): void
+    {
+        $this->post(route('order.confirm'), $this->validOrderPayload())
+            ->assertRedirect(route('order.confirmation'));
+
+        $this->get(route('order.confirmation'))->assertSee(route('order', ['edit' => 1]), false);
+        $dialog = $this->bookingDialog($this->get(route('order', ['edit' => 1]))->assertOk());
+        $this->assertTrue($dialog->hasAttribute('data-open-on-load'));
+        $xpath = new DOMXPath($dialog->ownerDocument);
+        $this->assertSame('Juan', $xpath->evaluate('string(.//input[@name="first_name"]/@value)', $dialog));
+        $this->assertFalse($this->bookingDialog($this->get(route('order'))->assertOk())->hasAttribute('data-open-on-load'));
+    }
+
+    public function test_only_recognized_package_links_open_the_booking_dialog(): void
+    {
+        $handaan = $this->get(route('order', ['package' => 'handaan']))->assertOk();
+        $unknown = $this->get(route('order', ['package' => 'unknown']))->assertOk();
+
+        $this->assertTrue($this->bookingDialog($handaan)->hasAttribute('data-open-on-load'));
+        $this->assertFalse($this->bookingDialog($unknown)->hasAttribute('data-open-on-load'));
     }
 
     public function test_valid_order_redirects_to_confirmation_with_exact_breakdown(): void
@@ -125,7 +160,8 @@ class OrderControllerTest extends TestCase
             ->assertSee('Payment method')
             ->assertSee('GCash')
             ->assertSee('juan@example.com')
-            ->assertSee('Perayra Village, Maningcol, Ozamiz City')
+            ->assertSee('Bañadero, Ozamiz')
+            ->assertSee('href="https://maps.app.goo.gl/ce2yt66mQ76UZpc49"', false)
             ->assertSee('Place Booking Request')
             ->assertSee('action="'.route('order.place').'"', false);
     }
@@ -172,6 +208,7 @@ class OrderControllerTest extends TestCase
         $this->get(route('order.thank-you'))
             ->assertOk()
             ->assertViewIs('order-thank-you')
+            ->assertSee('Bañadero, Ozamiz')
             ->assertSee('Your booking request has been placed successfully.')
             ->assertSee('Booking reference')
             ->assertSee('Submitted October 17, 2026 • 3:57 PM')
@@ -203,12 +240,18 @@ class OrderControllerTest extends TestCase
             'delivery_location' => '',
         ]);
 
-        $this->from(route('order'))
+        $redirect = $this->from(route('order'))
             ->post(route('order.confirm'), $payload)
             ->assertRedirect(route('order'))
             ->assertSessionHasErrors([
                 'delivery_location' => 'Please enter the delivery location so the fee can be confirmed.',
             ]);
+
+        $sessionCookie = $redirect->getCookie(config('session.cookie'));
+        $page = $this->withCookie($sessionCookie->getName(), $sessionCookie->getValue())->get(route('order'));
+        $dialog = $this->bookingDialog($page->assertOk());
+        $this->assertTrue($dialog->hasAttribute('data-open-on-load'));
+        $this->assertStringContainsString('Please enter the delivery location so the fee can be confirmed.', $dialog->textContent);
     }
 
     public function test_payment_method_must_be_cash_or_gcash(): void
@@ -343,6 +386,16 @@ class OrderControllerTest extends TestCase
     {
         $this->get(route('order.confirmation'))->assertRedirect(route('order'));
         $this->get(route('order.thank-you'))->assertRedirect(route('order'));
+    }
+
+    private function bookingDialog(TestResponse $response): DOMElement
+    {
+        $document = new DOMDocument;
+        $document->loadHTML($response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $dialog = (new DOMXPath($document))->query('//dialog[@id="booking-form"]')->item(0);
+        $this->assertInstanceOf(DOMElement::class, $dialog, 'The booking details must appear in a dialog.');
+
+        return $dialog;
     }
 
     /** @return array<string, mixed> */

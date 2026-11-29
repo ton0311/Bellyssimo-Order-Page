@@ -223,15 +223,89 @@
   word-wrap: normal;
 }
 
-.package-card:has(input:checked) {
-  border-color: #9c4502;
-  box-shadow: 0 16px 40px rgba(91, 13, 7, 0.14);
-  transform: translateY(-4px);
+.package-card {
+  text-align: start;
 }
 
-.package-card:has(input:focus-visible) {
-  outline: 3px solid rgba(244, 190, 82, 0.65);
+@media (hover: hover) {
+  .package-card:hover {
+    border-color: var(--color-rust);
+    box-shadow: 0 16px 40px rgba(91, 13, 7, 0.14);
+  }
+}
+
+.package-card:focus-visible,
+#close-booking:focus-visible {
+  outline: 3px solid var(--color-rust);
   outline-offset: 3px;
+}
+
+#booking-form {
+  --dialog-padding: clamp(1rem, 4vw, 2rem);
+  width: min(52rem, calc(100% - 1.5rem));
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 1.25rem;
+  overflow: hidden;
+  color: var(--color-ink);
+  background: white;
+  box-shadow: 0 24px 80px rgba(55, 18, 12, 0.26);
+}
+
+#booking-form[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+#booking-form:modal,
+#booking-form::backdrop,
+.booking-dialog-body {
+  overscroll-behavior: contain;
+}
+
+#booking-form::backdrop {
+  overflow: hidden;
+  background: rgba(38, 18, 14, 0.65);
+}
+
+.booking-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem var(--dialog-padding);
+  border-bottom: 1px solid var(--color-blush);
+  background: var(--color-cream);
+}
+
+#close-booking {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 50%;
+  font-size: 1.5rem;
+  line-height: 1;
+  color: var(--color-wine);
+  background: var(--color-blush);
+  cursor: pointer;
+}
+
+#close-booking:hover {
+  color: white;
+  background: var(--color-wine);
+}
+
+.booking-dialog-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1.25rem var(--dialog-padding) var(--dialog-padding);
+  scrollbar-width: thin;
+  scrollbar-color: #c6a79b transparent;
 }
 
 ::-webkit-scrollbar {

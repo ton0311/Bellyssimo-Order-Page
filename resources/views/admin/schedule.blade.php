@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <x-favicon />
     <meta name="robots" content="noindex, nofollow">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>Roasting Schedule | Toño's Bellyssimo Admin</title>
     <x-admin-fonts />
     <link rel="stylesheet" href="{{ asset('css/admin-orders.css') }}?v={{ filemtime(public_path('css/admin-orders.css')) }}">
@@ -24,7 +25,7 @@
                 <p>Workspace</p>
                 <a href="{{ route('admin.dashboard') }}#overview"><span class="material-symbols-rounded">space_dashboard</span>Overview</a>
                 <a href="{{ route('admin.dashboard') }}#orders"><span class="material-symbols-rounded">receipt_long</span>Orders <b>{{ $allOrdersCount }}</b></a>
-                <a class="active" href="{{ route('admin.schedule') }}" aria-current="page"><span class="material-symbols-rounded">calendar_month</span>Roasting schedule</a>
+                <x-schedule-navigation :month="$month->format('Y-m')" :selected-status="$scheduleStatus" />
                 <a href="{{ route('admin.dashboard') }}#customers"><span class="material-symbols-rounded">group</span>Customers</a>
                 <p>Manage</p>
                 <a href="{{ route('admin.dashboard') }}#reports"><span class="material-symbols-rounded">monitoring</span>Reports</a>
@@ -66,41 +67,59 @@
             </div>
         </header>
 
+        @php
+            $statusQuery = $scheduleStatus === 'all' ? [] : ['status' => $scheduleStatus];
+            $monthQuery = ['month' => $month->format('Y-m')];
+            $calendarQuery = $scheduleView === 'orders' ? $statusQuery : [...$statusQuery, 'view' => $scheduleView];
+        @endphp
         <div class="page-wrap schedule-page">
             <section class="page-heading schedule-heading">
                 <div>
                     <p class="eyebrow">Kitchen production calendar</p>
                     <h1>Roasting schedule</h1>
-                    <p>See every scheduled belly by date, time, fulfillment method, and preparation status.</p>
+                    @if ($scheduleStatus === 'all')
+                        <p>See every scheduled belly by date, time, fulfillment method, and preparation status.</p>
+                    @else
+                        <p>Showing {{ $scheduleStatus }} orders for {{ $month->format('F Y') }}.</p>
+                    @endif
                 </div>
                 <div class="heading-actions">
-                    <a class="secondary-button" href="{{ route('admin.schedule', ['month' => now()->format('Y-m')]) }}"><span class="material-symbols-rounded">today</span>Today</a>
+                    <a class="secondary-button" href="{{ route('admin.schedule', ['month' => now()->format('Y-m'), ...$calendarQuery]) }}"><span class="material-symbols-rounded">today</span>Today</a>
                     <a class="primary-button" href="{{ route('order') }}"><span class="material-symbols-rounded">add</span>New booking</a>
                 </div>
             </section>
 
-            <section class="metrics schedule-metrics" aria-label="Monthly schedule summary">
-                <article class="metric-card metric-accent">
-                    <div><span class="material-symbols-rounded">event_available</span><small>{{ $month->format('F') }}</small></div>
-                    <strong>{{ $totalOrders }}</strong>
-                    <p>Scheduled orders</p>
-                </article>
-                <article class="metric-card">
-                    <div><span class="material-symbols-rounded">outdoor_grill</span><small>Kitchen load</small></div>
-                    <strong>{{ $totalBellies }}</strong>
-                    <p>Total bellies to roast</p>
-                </article>
-                <article class="metric-card">
-                    <div><span class="material-symbols-rounded">pending_actions</span><small>Needs action</small></div>
-                    <strong>{{ $pendingCount }}</strong>
-                    <p>Pending confirmation</p>
-                </article>
-                <article class="metric-card">
-                    <div><span class="material-symbols-rounded">local_shipping</span><small>Hand-off plan</small></div>
-                    <strong>{{ $pickupCount }} / {{ $deliveryCount }}</strong>
-                    <p>Pickup / delivery</p>
-                </article>
-            </section>
+            <p class="toast" id="schedule-notice" role="status"></p>
+            <nav class="metrics schedule-metrics" aria-label="Monthly schedule categories">
+                <a class="schedule-metric-link" aria-label="Scheduled orders ({{ $totalOrders }})" href="{{ route('admin.schedule', [...$monthQuery, ...$statusQuery]) }}#schedule-agenda">
+                    <article class="metric-card metric-accent">
+                        <div><span class="material-symbols-rounded" aria-hidden="true">event_available</span><small>{{ $month->format('F') }}</small></div>
+                        <strong>{{ $totalOrders }}</strong>
+                        <p>Scheduled orders</p>
+                    </article>
+                </a>
+                <a class="schedule-metric-link" aria-label="Kitchen load, total bellies to roast ({{ $totalBellies }})" href="{{ route('admin.schedule', [...$monthQuery, ...$statusQuery, 'view' => 'kitchen']) }}#schedule-agenda">
+                    <article class="metric-card">
+                        <div><span class="material-symbols-rounded" aria-hidden="true">outdoor_grill</span><small>Kitchen load</small></div>
+                        <strong>{{ $totalBellies }}</strong>
+                        <p>Total bellies to roast</p>
+                    </article>
+                </a>
+                <a class="schedule-metric-link" aria-label="Pending confirmation ({{ $pendingCount }})" href="{{ route('admin.schedule', [...$monthQuery, 'status' => 'pending']) }}#schedule-agenda">
+                    <article class="metric-card">
+                        <div><span class="material-symbols-rounded" aria-hidden="true">pending_actions</span><small>Needs action</small></div>
+                        <strong>{{ $pendingCount }}</strong>
+                        <p>Pending confirmation</p>
+                    </article>
+                </a>
+                <a class="schedule-metric-link" aria-label="Pickup / delivery ({{ $pickupCount }} pickup, {{ $deliveryCount }} delivery)" href="{{ route('admin.schedule', [...$monthQuery, ...$statusQuery, 'view' => 'handoffs']) }}#schedule-agenda">
+                    <article class="metric-card">
+                        <div><span class="material-symbols-rounded" aria-hidden="true">local_shipping</span><small>Hand-off plan</small></div>
+                        <strong>{{ $pickupCount }} / {{ $deliveryCount }}</strong>
+                        <p>Pickup / delivery</p>
+                    </article>
+                </a>
+            </nav>
 
             <section class="calendar-card" aria-labelledby="calendar-title">
                 <div class="calendar-toolbar">
@@ -109,8 +128,8 @@
                         <h2 id="calendar-title">{{ $month->format('F Y') }}</h2>
                     </div>
                     <nav class="month-nav" aria-label="Calendar month navigation">
-                        <a href="{{ route('admin.schedule', ['month' => $month->subMonth()->format('Y-m')]) }}" aria-label="Previous month"><span class="material-symbols-rounded">chevron_left</span></a>
-                        <a href="{{ route('admin.schedule', ['month' => $month->addMonth()->format('Y-m')]) }}" aria-label="Next month"><span class="material-symbols-rounded">chevron_right</span></a>
+                        <a href="{{ route('admin.schedule', ['month' => $month->subMonth()->format('Y-m'), ...$calendarQuery]) }}" aria-label="Previous month"><span class="material-symbols-rounded">chevron_left</span></a>
+                        <a href="{{ route('admin.schedule', ['month' => $month->addMonth()->format('Y-m'), ...$calendarQuery]) }}" aria-label="Next month"><span class="material-symbols-rounded">chevron_right</span></a>
                     </nav>
                 </div>
 
@@ -156,56 +175,97 @@
                 </div>
             </section>
 
-            <section class="agenda-card" aria-labelledby="agenda-title">
+            @php
+                $agendaLabel = match ($scheduleView) {
+                    'kitchen' => 'bellies to roast',
+                    'handoffs' => 'pickups and deliveries',
+                    default => 'orders',
+                };
+                $agendaGroups = $scheduleView === 'handoffs'
+                    ? ['Pickups' => $orders->where('fulfillment_method', 'Pickup'), 'Deliveries' => $orders->where('fulfillment_method', 'Delivery')]
+                    : ['' => $orders];
+            @endphp
+            <section class="agenda-card" id="schedule-agenda" aria-labelledby="agenda-title" tabindex="-1">
                 <div class="agenda-heading">
-                    <div><p class="eyebrow">At-a-glance list</p><h2 id="agenda-title">All {{ $month->format('F') }} orders</h2></div>
-                    <span>{{ $totalOrders }} {{ $totalOrders === 1 ? 'schedule' : 'schedules' }}</span>
+                    <h2 id="agenda-title">{{ ucfirst($scheduleStatus) }} {{ $agendaLabel }} in {{ $month->format('F') }}</h2>
+                    @if ($scheduleView === 'kitchen')
+                        <span>{{ $totalBellies }} {{ $totalBellies === 1 ? 'belly' : 'bellies' }}</span>
+                    @else
+                        <span>{{ $totalOrders }} {{ $totalOrders === 1 ? 'order' : 'orders' }}</span>
+                    @endif
                 </div>
-                <div class="agenda-list">
-                    @forelse ($orders as $order)
-                        <button class="agenda-order" type="button" data-order-id="{{ $order['id'] }}">
-                            <time datetime="{{ $order['schedule'] }}"><strong>{{ \Carbon\CarbonImmutable::parse($order['schedule'])->format('M j') }}</strong><span>{{ \Carbon\CarbonImmutable::parse($order['schedule'])->format('g:i A') }}</span></time>
-                            <span class="agenda-customer"><strong>{{ $order['customer'] }}</strong><small>{{ $order['package'] }} · {{ $order['fulfillment'] }}</small></span>
-                            <span class="status-badge" data-status="{{ $order['status'] }}">{{ $order['status'] }}</span>
-                            <span class="agenda-total">₱{{ number_format($order['total']) }}</span>
-                            <span class="material-symbols-rounded">chevron_right</span>
-                        </button>
-                    @empty
-                        <div class="agenda-empty">
-                            <span class="material-symbols-rounded">event_busy</span>
-                            <h3>No scheduled orders this month</h3>
-                            <p>New confirmed booking requests will automatically appear on this calendar.</p>
-                        </div>
-                    @endforelse
-                </div>
+                @foreach ($agendaGroups as $group => $groupOrders)
+                    @if ($group)
+                        <h3 class="agenda-group-heading">{{ $group }}</h3>
+                    @endif
+                    <div class="agenda-list">
+                        @forelse ($groupOrders as $order)
+                            @if ($scheduleView === 'kitchen')
+                                @foreach ($order['items'] as $item)
+                                    <x-schedule-agenda-order :order="$order" :item="$item" />
+                                @endforeach
+                            @else
+                                <x-schedule-agenda-order :order="$order" />
+                            @endif
+                        @empty
+                            <div class="agenda-empty">
+                                <span class="material-symbols-rounded" aria-hidden="true">event_busy</span>
+                                <p>No {{ $scheduleStatus === 'all' ? 'scheduled' : $scheduleStatus }} {{ $group ? strtolower($group) : $agendaLabel }} this month</p>
+                                @if (! $group && $scheduleStatus !== 'all')
+                                    <p><a href="{{ route('admin.schedule', $monthQuery) }}#schedule-agenda">View all scheduled orders</a></p>
+                                @endif
+                            </div>
+                        @endforelse
+                    </div>
+                @endforeach
             </section>
         </div>
     </main>
 
-    <dialog class="schedule-dialog" id="schedule-dialog">
-        <div class="dialog-head">
-            <div><p class="eyebrow">Scheduled order</p><h2 id="schedule-order-id"></h2></div>
-            <button class="icon-button" type="button" id="close-schedule-dialog" aria-label="Close"><span class="material-symbols-rounded">close</span></button>
-        </div>
-        <div class="schedule-dialog-body">
-            <div class="schedule-customer"><span id="schedule-avatar"></span><div><strong id="schedule-customer"></strong><a id="schedule-phone"></a></div></div>
-            <div class="schedule-detail-grid">
-                <div><span class="material-symbols-rounded">event</span><small>Date and time</small><strong id="schedule-date"></strong></div>
-                <div><span class="material-symbols-rounded">local_shipping</span><small>Fulfillment</small><strong id="schedule-fulfillment"></strong></div>
-                <div><span class="material-symbols-rounded">payments</span><small>Total, method and status</small><strong id="schedule-payment"></strong></div>
-                <div><span class="material-symbols-rounded">pending_actions</span><small>Current status</small><strong id="schedule-status"></strong></div>
+    <dialog class="schedule-dialog" id="schedule-dialog" aria-labelledby="schedule-dialog-title" aria-describedby="schedule-start">
+        <header class="schedule-dialog-header">
+            <h2 id="schedule-dialog-title">Scheduled order <strong id="schedule-order-id"></strong></h2>
+            <button class="icon-button" type="button" id="close-schedule-dialog" aria-label="Close scheduled order" autofocus><span class="material-symbols-rounded" aria-hidden="true">close</span></button>
+            <time id="schedule-start"><span id="schedule-date"></span> <strong id="schedule-time"></strong></time>
+        </header>
+        <div class="schedule-dialog-scroll">
+            <div class="schedule-dialog-body">
+                <section aria-labelledby="schedule-items-title">
+                    <h3 id="schedule-items-title">Order items <span id="schedule-item-count"></span></h3>
+                    <ul class="schedule-items" id="schedule-items"></ul>
+                    <details id="schedule-more-items" hidden>
+                        <summary id="schedule-more-label">More order items</summary>
+                        <ul class="schedule-items" id="schedule-extra-items"></ul>
+                    </details>
+                </section>
+                <x-order-status-actions />
+                <p id="schedule-status-message" role="status"></p>
+                <div class="schedule-customer"><span id="schedule-avatar"></span><div><strong id="schedule-customer"></strong><a id="schedule-phone"></a></div></div>
+                <div class="schedule-detail-grid">
+                    <div><span class="material-symbols-rounded">local_shipping</span><small>Fulfillment</small><strong id="schedule-fulfillment"></strong></div>
+                    <div><span class="material-symbols-rounded">payments</span><small>Total, method and status</small><strong id="schedule-payment"></strong></div>
+                    <div><span class="material-symbols-rounded">pending_actions</span><small>Current status</small><strong id="schedule-status"></strong></div>
+                </div>
+                <div class="schedule-note"><small>Customer note</small><p id="schedule-note"></p></div>
             </div>
-            <div class="schedule-items" id="schedule-items"></div>
-            <div class="schedule-note"><small>Customer note</small><p id="schedule-note"></p></div>
+            <div class="dialog-actions"><a class="secondary-button" id="schedule-call" href=""><span class="material-symbols-rounded">call</span>Call customer</a><a class="primary-button" href="{{ route('admin.dashboard') }}#orders"><span class="material-symbols-rounded">receipt_long</span>Open orders</a></div>
         </div>
-        <div class="dialog-actions"><a class="secondary-button" id="schedule-call" href=""><span class="material-symbols-rounded">call</span>Call customer</a><a class="primary-button" href="{{ route('admin.dashboard') }}#orders"><span class="material-symbols-rounded">receipt_long</span>Open orders</a></div>
     </dialog>
+    <template id="schedule-item-template">
+        <li class="schedule-item">
+            <img alt="" width="56" height="56">
+            <div><strong class="schedule-item-name"></strong><span class="schedule-item-options"></span></div>
+            <span class="schedule-item-price"></span>
+        </li>
+    </template>
 
     <script>
         window.bellyssimoSchedule = {
             orders: @json($orders),
+            statusUrlTemplate: @json(route('admin.orders.status', ['order' => '__ORDER__'])),
         };
     </script>
+    <script src="{{ asset('js/admin-order-status.js') }}?v={{ filemtime(public_path('js/admin-order-status.js')) }}"></script>
     <script src="{{ asset('js/admin-schedule.js') }}?v={{ filemtime(public_path('js/admin-schedule.js')) }}"></script>
 </body>
 </html>

@@ -106,7 +106,7 @@
                             @if ($isDelivery)
                                 <div><dt class="text-muted">Delivery location</dt><dd class="mt-1 whitespace-pre-line font-bold">{{ $order['delivery_location'] }}</dd></div>
                             @else
-                                <div><dt class="text-muted">Pickup location</dt><dd class="mt-1 font-bold">Perayra Village, Maningcol, Ozamiz City</dd></div>
+                                <div><dt class="text-muted">Pickup location</dt><dd class="mt-1 font-bold">{{ config('store.pickup_location') }}</dd></div>
                             @endif
                         </dl>
                     </div>

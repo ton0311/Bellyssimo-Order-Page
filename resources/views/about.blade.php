@@ -218,7 +218,7 @@
                     </details>
                     <details class="group rounded-2xl bg-white shadow-sm">
                         <summary class="flex cursor-pointer items-center justify-between gap-4 p-5 font-bold text-wine"><span>How do pickup and delivery work?</span><span aria-hidden="true" class="material-symbols-outlined text-rust transition group-open:rotate-180">expand_more</span></summary>
-                        <div class="px-5 pb-5 leading-7 text-muted">Pickup is at Perayra Village, Maningcol, Ozamiz City. Delivery is also available, with the customer shouldering the fee based on the delivery location. The exact fee is confirmed before the booking is finalized.</div>
+                        <div class="px-5 pb-5 leading-7 text-muted">Pickup is at {{ config('store.pickup_location') }}. Delivery is also available, with the customer shouldering the fee based on the delivery location. The exact fee is confirmed before the booking is finalized.</div>
                     </details>
                     <details class="group rounded-2xl bg-white shadow-sm">
                         <summary class="flex cursor-pointer items-center justify-between gap-4 p-5 font-bold text-wine"><span>When do I receive payment instructions?</span><span aria-hidden="true" class="material-symbols-outlined text-rust transition group-open:rotate-180">expand_more</span></summary>
@@ -242,7 +242,7 @@
                         </div>
                         <div class="flex items-start gap-3 rounded-2xl bg-white p-5 shadow-sm">
                             <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-gold/35 text-rust"><span aria-hidden="true" class="material-symbols-outlined">storefront</span></span>
-                            <div><p class="text-xs font-extrabold uppercase tracking-wider text-muted">Bellyssimo Pick-Up Location</p><p class="mt-1 font-bold text-wine">Perayra Village, Maningcol, Ozamiz City</p><a class="mt-2 inline-flex items-center gap-1 text-sm font-bold text-rust underline underline-offset-4" href="https://maps.app.goo.gl/3XZ87Ep9kWLDPzh47" rel="noopener noreferrer" target="_blank">Open in Google Maps <span aria-hidden="true" class="material-symbols-outlined text-base">arrow_outward</span></a></div>
+                            <div><p class="text-xs font-extrabold uppercase tracking-wider text-muted">Bellyssimo Pick-Up Location</p><p class="mt-1 font-bold text-wine">{{ config('store.pickup_location') }}</p><a class="mt-2 inline-flex items-center gap-1 text-sm font-bold text-rust underline underline-offset-4" href="{{ config('store.pickup_map_url') }}" rel="noopener noreferrer" target="_blank">Open in Google Maps <span aria-hidden="true" class="material-symbols-outlined text-base">arrow_outward</span></a></div>
                         </div>
                         <a class="flex items-start gap-3 rounded-2xl bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md" href="tel:+639762271228">
                             <span class="grid size-11 shrink-0 place-items-center rounded-xl bg-blush text-rust"><span aria-hidden="true" class="material-symbols-outlined">call</span></span>

@@ -23,8 +23,14 @@
             <nav class="nav-list">
                 <p>Workspace</p>
                 <a href="#overview" data-section-link="overview"><span class="material-symbols-rounded">space_dashboard</span>Overview</a>
-                <a href="#orders" data-section-link="orders"><span class="material-symbols-rounded">receipt_long</span>Orders <b id="nav-order-count">{{ $dashboard['total_orders'] }}</b></a>
-                <a href="{{ route('admin.schedule') }}"><span class="material-symbols-rounded">calendar_month</span>Roasting schedule</a>
+                <button type="button" class="nav-disclosure" id="orders-nav-toggle" data-section-link="orders" aria-expanded="false" aria-controls="orders-nav-filters">
+                    <span class="material-symbols-rounded" aria-hidden="true">receipt_long</span>Orders
+                    <b id="nav-order-count">{{ $dashboard['total_orders'] }}</b><i class="nav-chevron" aria-hidden="true"></i>
+                </button>
+                <div class="nav-filters" id="orders-nav-filters" role="group" aria-label="Order categories" hidden>
+                    <x-order-status-filters :dashboard="$dashboard" />
+                </div>
+                <x-schedule-navigation />
                 <a href="#customers" data-section-link="customers"><span class="material-symbols-rounded">group</span>Customers</a>
                 <p>Manage</p>
                 <a href="#reports" data-section-link="reports"><span class="material-symbols-rounded">monitoring</span>Reports</a>
@@ -77,12 +83,36 @@
                     <a class="primary-button" href="#orders" data-section-link="orders"><span class="material-symbols-rounded">receipt_long</span>Review orders</a>
                 </div>
 
-                <div class="metrics" aria-label="Business overview">
-                    <article class="metric-card metric-accent"><div><span class="material-symbols-rounded">pending_actions</span><small>Needs response</small></div><strong id="overview-pending">{{ $dashboard['pending'] }}</strong><p>Pending confirmation</p></article>
-                    <article class="metric-card"><div><span class="material-symbols-rounded">event_upcoming</span><small>Next 7 days</small></div><strong id="overview-upcoming">{{ $dashboard['upcoming_confirmed'] }}</strong><p>Confirmed orders</p></article>
-                    <article class="metric-card"><div><span class="material-symbols-rounded">inventory_2</span><small>Inventory alert</small></div><strong id="overview-low-stock">{{ $dashboard['low_stock_count'] }}</strong><p>Low-stock items</p></article>
-                    <article class="metric-card"><div><span class="material-symbols-rounded">payments</span><small>Bookings this month</small></div><strong id="overview-month-revenue">₱{{ number_format($dashboard['month_revenue']) }}</strong><p>Amount collected</p></article>
-                </div>
+                <nav class="metrics" aria-label="Business overview">
+                    <a class="overview-metric-link" href="#orders/pending" aria-labelledby="overview-pending-label overview-pending">
+                        <article class="metric-card metric-accent">
+                            <div><span class="material-symbols-rounded" aria-hidden="true">pending_actions</span><small>Needs response</small></div>
+                            <strong id="overview-pending">{{ $dashboard['pending'] }}</strong>
+                            <p id="overview-pending-label">Pending confirmation</p>
+                        </article>
+                    </a>
+                    <a class="overview-metric-link" href="#orders/confirmed" aria-labelledby="overview-confirmed-label overview-confirmed-period overview-confirmed">
+                        <article class="metric-card">
+                            <div><span class="material-symbols-rounded" aria-hidden="true">event_available</span><small id="overview-confirmed-period">All schedules</small></div>
+                            <strong id="overview-confirmed">{{ $dashboard['confirmed'] }}</strong>
+                            <p id="overview-confirmed-label">Confirmed orders</p>
+                        </article>
+                    </a>
+                    <a class="overview-metric-link" href="#inventory/low-stock" aria-labelledby="overview-low-stock-label overview-low-stock">
+                        <article class="metric-card">
+                            <div><span class="material-symbols-rounded" aria-hidden="true">inventory_2</span><small>Inventory alert</small></div>
+                            <strong id="overview-low-stock">{{ $dashboard['low_stock_count'] }}</strong>
+                            <p id="overview-low-stock-label">Low-stock items</p>
+                        </article>
+                    </a>
+                    <a class="overview-metric-link" href="#reports/month-collections" aria-labelledby="overview-month-label overview-month-period overview-month-revenue">
+                        <article class="metric-card">
+                            <div><span class="material-symbols-rounded" aria-hidden="true">payments</span><small id="overview-month-period">Bookings this month</small></div>
+                            <strong id="overview-month-revenue">₱{{ number_format($dashboard['month_revenue']) }}</strong>
+                            <p id="overview-month-label">Amount collected</p>
+                        </article>
+                    </a>
+                </nav>
 
                 <div class="dashboard-grid overview-insights">
                     <article class="dashboard-card chart-card">
@@ -123,34 +153,11 @@
                 </div>
             </section>
 
-            <section class="metrics" aria-label="Order summary">
-                <article class="metric-card metric-accent">
-                    <div><span class="material-symbols-rounded">pending_actions</span><small>Needs attention</small></div>
-                    <strong id="metric-attention">{{ $dashboard['pending'] }}</strong>
-                    <p>Pending confirmation</p>
-                </article>
-                <article class="metric-card">
-                    <div><span class="material-symbols-rounded">verified</span><small>Scheduled work</small></div>
-                    <strong id="metric-confirmed">{{ $dashboard['confirmed'] }}</strong>
-                    <p>Confirmed</p>
-                </article>
-                <article class="metric-card">
-                    <div><span class="material-symbols-rounded">cancel</span><small>Not proceeding</small></div>
-                    <strong id="metric-not-proceeding">{{ $dashboard['declined'] + $dashboard['cancelled'] }}</strong>
-                    <p>Declined or cancelled</p>
-                </article>
-                <article class="metric-card">
-                    <div><span class="material-symbols-rounded">payments</span><small>Payments received</small></div>
-                    <strong id="metric-sales">₱0</strong>
-                    <p>Down payments and settled orders</p>
-                </article>
-            </section>
-
             <section class="order-workspace">
                 <div class="order-list-panel">
                     <div class="panel-heading">
                         <div>
-                            <h2>Orders</h2>
+                            <h2 id="orders-list-title" tabindex="-1">Orders</h2>
                             <p id="result-count">0 records</p>
                         </div>
                         <div class="view-toggle" aria-label="View options">
@@ -169,31 +176,34 @@
                             <select id="date-filter" aria-label="Filter by schedule">
                                 <option value="all">All schedules</option>
                                 <option value="today">Today</option>
-                                <option value="upcoming">Upcoming</option>
+                                <option value="next7">Next 7 days</option>
+                                <option value="upcoming" selected>Upcoming</option>
                             </select>
                         </label>
                     </div>
 
-                    <div class="status-tabs" id="status-tabs" role="tablist" aria-label="Filter orders by status">
-                        <button class="active" data-status="all" role="tab">All <span>{{ $dashboard['total_orders'] }}</span></button>
-                        <button data-status="Pending confirmation" role="tab">Pending <span>{{ $dashboard['pending'] }}</span></button>
-                        <button data-status="Confirmed" role="tab">Confirmed <span>{{ $dashboard['confirmed'] }}</span></button>
-                        <button data-status="Completed" role="tab">Completed <span>{{ $dashboard['completed'] }}</span></button>
-                        <button data-status="Declined" role="tab">Declined <span>{{ $dashboard['declined'] }}</span></button>
-                        <button data-status="Cancelled" role="tab">Cancelled <span>{{ $dashboard['cancelled'] }}</span></button>
+                    <div class="status-tabs" id="status-tabs" role="group" aria-label="Filter orders by status">
+                        <x-order-status-filters :dashboard="$dashboard" />
                     </div>
 
                     <div class="table-wrap">
                         <table>
                             <thead>
-                                <tr><th>Order</th><th>Customer</th><th>Schedule</th><th>Total</th><th>Status</th><th><span class="sr-only">Open</span></th></tr>
+                                <tr>
+                                    <th scope="col">Schedule</th>
+                                    <th scope="col">Order</th>
+                                    <th scope="col">Customer</th>
+                                    <th scope="col">Total</th>
+                                    <th scope="col">Status</th>
+                                    <th scope="col"><span class="sr-only">Open</span></th>
+                                </tr>
                             </thead>
                             <tbody id="orders-body"></tbody>
                         </table>
                         <div class="empty-state" id="empty-state" hidden>
                             <span class="material-symbols-rounded">search_off</span>
                             <h3>No matching orders</h3>
-                            <p>Try a different search or status filter.</p>
+                            <p>Try another schedule, status, or search term.</p>
                         </div>
                     </div>
                     <nav class="table-pagination" aria-label="Orders pagination">
@@ -213,16 +223,10 @@
                         <div class="inspector-head">
                             <div>
                                 <span class="status-badge" id="inspector-status"></span>
-                                <h2 id="inspector-id"></h2>
-                                <p id="inspector-created"></p>
+                                <h2><time id="order-schedule"></time></h2>
+                                <p><span id="inspector-id"></span> · <span id="inspector-created"></span></p>
                             </div>
                             <button class="icon-button" id="close-inspector" aria-label="Close details"><span class="material-symbols-rounded">close</span></button>
-                        </div>
-
-                        <div class="customer-summary">
-                            <span class="customer-avatar" id="customer-avatar"></span>
-                            <div><strong id="customer-name"></strong><a id="customer-phone" href=""></a><a id="customer-email" href=""></a></div>
-                            <a class="icon-button" id="call-customer" aria-label="Call customer"><span class="material-symbols-rounded">call</span></a>
                         </div>
 
                         <div class="detail-section">
@@ -231,8 +235,15 @@
                             <div class="order-grand-total"><span>Order total</span><strong id="order-total"></strong></div>
                         </div>
 
+                        <x-order-status-actions />
+
+                        <div class="customer-summary">
+                            <span class="customer-avatar" id="customer-avatar"></span>
+                            <div><strong id="customer-name"></strong><a id="customer-phone" href=""></a><a id="customer-email" href=""></a></div>
+                            <a class="icon-button" id="call-customer" aria-label="Call customer"><span class="material-symbols-rounded">call</span></a>
+                        </div>
+
                         <dl class="detail-grid">
-                            <div><dt><span class="material-symbols-rounded">calendar_month</span>Schedule</dt><dd id="order-schedule"></dd></div>
                             <div><dt><span class="material-symbols-rounded">local_shipping</span>Fulfillment</dt><dd id="order-fulfillment"></dd></div>
                             <div><dt><span class="material-symbols-rounded">payments</span>Payment</dt><dd id="order-payment"></dd></div>
                             <div><dt><span class="material-symbols-rounded">sticky_note_2</span>Customer note</dt><dd id="order-note"></dd></div>
@@ -248,31 +259,18 @@
                             <button class="primary-button" id="copy-rider-draft" type="button"><span class="material-symbols-rounded">content_copy</span>Copy rider details</button>
                         </div>
 
-                        <div class="payment-panel">
-                            <h3>Down payment</h3>
+                        <section class="payment-panel" id="order-payment-received" aria-labelledby="payment-received-heading" hidden>
                             <div class="payment-summary">
-                                <div><span>Amount received</span><strong id="payment-amount-paid"></strong></div>
+                                <div><h3 id="payment-received-heading">Payment received</h3><strong id="payment-amount-paid"></strong></div>
                                 <div class="balance" id="payment-balance-row" hidden><span>Remaining balance</span><strong id="payment-balance"></strong></div>
                             </div>
-                            <form id="payment-form">
-                                <label for="amount-paid-input">Down payment amount</label>
+                            <form id="payment-form" aria-labelledby="payment-received-heading" hidden>
+                                <label for="amount-paid-input">Total received so far</label>
                                 <span class="currency-input"><b>₱</b><input id="amount-paid-input" name="amount_paid" type="number" min="0" step="1" inputmode="numeric" required></span>
-                                <small id="payment-help">Enter the total amount received so far. It will be included in sales.</small>
                                 <button class="primary-button" type="submit">Save payment</button>
                             </form>
-                        </div>
+                        </section>
 
-                        <div class="status-control">
-                            <label for="status-select">Update progress</label>
-                            <select id="status-select">
-                                <option>Pending confirmation</option>
-                                <option>Confirmed</option>
-                                <option>Completed</option>
-                                <option>Declined</option>
-                                <option>Cancelled</option>
-                            </select>
-                            <button class="primary-button" id="save-status">Save status</button>
-                        </div>
                         <div class="order-edit-zone">
                             <div><strong>Booking details</strong><span>Change items, customer details, schedule, fulfillment, payment method, or notes.</span></div>
                             <button class="secondary-button" id="edit-order" type="button"><span class="material-symbols-rounded">edit</span>Edit order</button>
@@ -321,7 +319,10 @@
                     <article class="metric-card {{ $dashboard['low_stock_count'] > 0 ? 'metric-alert' : '' }}"><div><span class="material-symbols-rounded">warning</span><small>Needs attention</small></div><strong id="inventory-low-count">{{ $dashboard['low_stock_count'] }}</strong><p>At or below alert level</p></article>
                 </div>
                 <div class="data-panel">
-                    <div class="panel-heading"><div><h2>Current stock</h2><p>Quantities are manually maintained by the admin.</p></div></div>
+                    <div class="panel-heading">
+                        <div><h2 id="inventory-list-title" tabindex="-1">Current stock</h2><p>Quantities are manually maintained by the admin.</p></div>
+                        <a class="table-link" href="#inventory" id="show-all-inventory" hidden>View all inventory</a>
+                    </div>
                     <div class="table-wrap inventory-table">
                         <table>
                             <thead><tr><th>Item</th><th>Category</th><th>On hand</th><th>Alert at</th><th>Unit cost</th><th>Status</th><th></th></tr></thead>
@@ -353,7 +354,11 @@
                 </div>
                 <div class="metrics">
                     <article class="metric-card metric-accent"><div><span class="material-symbols-rounded">payments</span><small>All time</small></div><strong id="report-total-revenue">₱{{ number_format($dashboard['total_revenue']) }}</strong><p>Amount collected</p></article>
-                    <article class="metric-card"><div><span class="material-symbols-rounded">calendar_month</span><small>Bookings this month</small></div><strong id="report-month-revenue">₱{{ number_format($dashboard['month_revenue']) }}</strong><p>Amount collected</p></article>
+                    <article class="metric-card" id="monthly-collections" tabindex="-1" aria-labelledby="report-month-label report-month-period report-month-revenue">
+                        <div><span class="material-symbols-rounded" aria-hidden="true">calendar_month</span><small id="report-month-period">Bookings this month</small></div>
+                        <strong id="report-month-revenue">₱{{ number_format($dashboard['month_revenue']) }}</strong>
+                        <p id="report-month-label">Amount collected</p>
+                    </article>
                     <article class="metric-card"><div><span class="material-symbols-rounded">task_alt</span><small>Fulfilled</small></div><strong id="report-completed">{{ $dashboard['completed'] }}</strong><p>Completed orders</p></article>
                     <article class="metric-card"><div><span class="material-symbols-rounded">receipt</span><small>Average</small></div><strong id="report-average-order">₱{{ number_format($dashboard['average_order']) }}</strong><p>Completed order value</p></article>
                 </div>
@@ -398,7 +403,7 @@
                 <label>Schedule<input name="schedule" required type="datetime-local"></label>
                 <label>Package<select name="package"><option value="barkadahan">Barkadahan · 3 kg · ₱2,000</option><option value="salo-salo">Salo-Salo · 4 kg · ₱2,550</option><option value="handaan">Handaan · 5 kg · ₱2,950</option></select></label>
                 <label>Flavor<select name="flavor"><option value="Regular">Regular</option><option value="Spicy">Spicy (+₱50)</option></select></label>
-                <label>Fulfillment<select name="fulfillment" id="manual-fulfillment"><option value="Pickup">Pickup at Perayra Village</option><option value="Delivery">Delivery — fee to confirm</option></select></label>
+                <label>Fulfillment<select name="fulfillment" id="manual-fulfillment"><option value="Pickup">Pickup at {{ config('store.pickup_location') }}</option><option value="Delivery">Delivery — fee to confirm</option></select></label>
                 <label>Payment method<select name="payment_method"><option>Cash</option><option>GCash</option></select></label>
                 <label>Payment status<select name="payment"><option>Unpaid</option><option>Deposit received</option><option>Paid</option></select></label>
                 <label class="full" id="manual-delivery-location" hidden>Delivery location<input name="delivery_location" placeholder="Barangay, landmark, or full address"></label>
@@ -425,7 +430,7 @@
                 <label>Contact number<span class="admin-phone-field"><b>+63</b><input name="phone" required inputmode="numeric" pattern="9[0-9]{9}" maxlength="10"></span></label>
                 <label>Email address <span>(optional)</span><input name="email" type="email" maxlength="254"></label>
                 <label>Schedule<input name="schedule" required type="datetime-local"></label>
-                <label>Fulfillment<select name="fulfillment" id="edit-fulfillment"><option value="Pickup">Pickup at Perayra Village</option><option value="Delivery">Delivery — fee to confirm</option></select></label>
+                <label>Fulfillment<select name="fulfillment" id="edit-fulfillment"><option value="Pickup">Pickup at {{ config('store.pickup_location') }}</option><option value="Delivery">Delivery — fee to confirm</option></select></label>
                 <label>Payment method<select name="payment_method"><option>Cash</option><option>GCash</option></select></label>
                 <label class="full" id="edit-delivery-location" hidden>Delivery location<input name="delivery_location" maxlength="300" placeholder="Barangay, landmark, or full address"></label>
                 <label class="full">Customer note<textarea name="note" rows="3" maxlength="300" placeholder="Optional preparation or hand-off notes"></textarea></label>
@@ -492,6 +497,7 @@
             summaryUrl: @json(route('admin.dashboard.summary')),
             customersDataUrl: @json(route('admin.customers.data')),
             reportsDataUrl: @json(route('admin.reports.data')),
+            pickupLocation: @json(config('store.pickup_location')),
             businessContact: @json('Toño’s Bellyssimo · 0976-2271-228'),
             storeUrl: @json(route('admin.orders.store')),
             updateUrlTemplate: @json(route('admin.orders.update', ['order' => '__ORDER__'])),
@@ -503,6 +509,7 @@
             inventoryUpdateUrlTemplate: @json(route('admin.inventory.update', ['inventoryItem' => '__ITEM__'])),
         };
     </script>
+    <script src="{{ asset('js/admin-order-status.js') }}?v={{ filemtime(public_path('js/admin-order-status.js')) }}"></script>
     <script src="{{ asset('js/admin-orders.js') }}?v={{ filemtime(public_path('js/admin-orders.js')) }}"></script>
 </body>
 </html>

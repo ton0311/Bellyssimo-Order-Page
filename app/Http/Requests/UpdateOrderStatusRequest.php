@@ -24,6 +24,7 @@ class UpdateOrderStatusRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'expected_status' => ['sometimes', 'required', Rule::in(['Pending confirmation', 'Confirmed'])],
             'status' => ['required', 'string', Rule::in([
                 'Pending confirmation',
                 'Confirmed',

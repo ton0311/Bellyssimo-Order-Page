@@ -169,7 +169,7 @@ class OrderEmailService
         $orderStatus = $status ?? $order->status;
         $fulfillment = $order->fulfillment === 'Delivery'
             ? 'Delivery to '.$order->delivery_location.' (delivery fee to be confirmed)'
-            : 'Pickup at Perayra Village, Maningcol, Ozamiz City';
+            : 'Pickup at '.config('store.pickup_location');
         $items = collect($order->items)
             ->map(fn (array $item, int $index): string => sprintf(
                 '%d. %s, %s, %s — ₱%s',

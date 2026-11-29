@@ -107,8 +107,8 @@
                             </div>
                         @else
                             <p class="mt-5 text-sm leading-6 text-muted">Bellyssimo Pick-Up Location</p>
-                            <p class="mt-1 font-bold text-wine">Perayra Village, Maningcol, Ozamiz City</p>
-                            <a class="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-rust underline underline-offset-4" href="https://maps.app.goo.gl/3XZ87Ep9kWLDPzh47" rel="noopener noreferrer" target="_blank">
+                            <p class="mt-1 font-bold text-wine">{{ config('store.pickup_location') }}</p>
+                            <a class="mt-3 inline-flex items-center gap-1.5 text-sm font-bold text-rust underline underline-offset-4" href="{{ config('store.pickup_map_url') }}" rel="noopener noreferrer" target="_blank">
                                 <span aria-hidden="true" class="material-symbols-outlined text-lg">location_on</span>
                                 Open in Google Maps
                             </a>

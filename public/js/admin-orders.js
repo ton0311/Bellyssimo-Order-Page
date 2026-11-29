@@ -12,9 +12,11 @@ document.addEventListener('DOMContentLoaded', () => {
     let dashboard = { ...config.dashboard };
     let selectedOrderId = orders[0]?.id ?? null;
     let activeStatus = 'all';
+    let orderShortcutActive = false;
     let selectedCustomerId = null;
     let customersLoaded = false;
     let reportsLoaded = false;
+    let savingPayment = false;
     let orderSearchTimer = null;
     let customerSearchTimer = null;
     let ordersRequestId = 0;
@@ -28,7 +30,9 @@ document.addEventListener('DOMContentLoaded', () => {
         resultCount: document.querySelector('#result-count'),
         search: document.querySelector('#order-search'),
         dateFilter: document.querySelector('#date-filter'),
-        tabs: document.querySelector('#status-tabs'),
+        orderFilters: document.querySelectorAll('button[data-order-filter]'),
+        ordersNavToggle: document.querySelector('#orders-nav-toggle'),
+        ordersNavFilters: document.querySelector('#orders-nav-filters'),
         ordersPrev: document.querySelector('#orders-prev'),
         ordersNext: document.querySelector('#orders-next'),
         ordersPage: document.querySelector('#orders-page'),
@@ -41,7 +45,6 @@ document.addEventListener('DOMContentLoaded', () => {
         inspector: document.querySelector('#order-inspector'),
         inspectorEmpty: document.querySelector('#inspector-empty'),
         inspectorContent: document.querySelector('#inspector-content'),
-        statusSelect: document.querySelector('#status-select'),
         dialog: document.querySelector('#new-order-dialog'),
         form: document.querySelector('#new-order-form'),
         editDialog: document.querySelector('#edit-order-dialog'),
@@ -51,6 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
         inventoryForm: document.querySelector('#inventory-form'),
         deleteDialog: document.querySelector('#delete-order-dialog'),
         paymentForm: document.querySelector('#payment-form'),
+        paymentReceived: document.querySelector('#order-payment-received'),
         deleteCustomerDialog: document.querySelector('#delete-customer-dialog'),
     };
 
@@ -84,14 +88,27 @@ document.addEventListener('DOMContentLoaded', () => {
         return payload;
     }
 
+    function orderItemLines(items) {
+        const quantities = new Map();
+        for (const item of items) {
+            const weight = item.weight.trim().replace(/\s+kg$/i, 'kg');
+            quantities.set(weight, (quantities.get(weight) ?? 0) + 1);
+        }
+
+        return Array.from(quantities, ([weight, count]) => {
+            const quantity = count > 1 ? count + ' × ' : '';
+            return '<strong>' + quantity + escapeHtml(weight) + ' lechon belly</strong>';
+        }).join('');
+    }
+
     function render() {
         elements.body.innerHTML = orders.map((order) => {
             const schedule = formatSchedule(order.schedule);
-            const weight = order.package.match(/\(([^)]+)\)/)?.[1] ?? 'Belly';
+            const scheduledFor = [schedule.date, schedule.time].filter(Boolean).join(' · ');
             return '<tr data-order-id="' + escapeHtml(order.id) + '" class="' + (order.id === selectedOrderId ? 'selected' : '') + '" tabindex="0">' +
-                '<td class="order-cell"><strong>#' + escapeHtml(order.id) + '</strong><span>' + escapeHtml(weight) + '</span></td>' +
+                '<td class="schedule-cell"><strong>' + escapeHtml(scheduledFor) + '</strong><span>' + escapeHtml(order.fulfillment_method) + '</span></td>' +
+                '<td class="order-cell">' + orderItemLines(order.items) + '</td>' +
                 '<td class="customer-cell"><strong>' + escapeHtml(order.customer) + '</strong><span>' + escapeHtml(order.phone) + '</span></td>' +
-                '<td class="schedule-cell"><strong>' + escapeHtml(schedule.date) + '</strong><span>' + escapeHtml(schedule.time) + '</span></td>' +
                 '<td class="amount">' + money.format(order.total) + '</td>' +
                 '<td><span class="status-badge" data-status="' + escapeHtml(order.status) + '">' + escapeHtml(order.status) + '</span></td>' +
                 '<td><button class="row-open" aria-label="Open ' + escapeHtml(order.id) + '"><span class="material-symbols-rounded">chevron_right</span></button></td>' +
@@ -112,13 +129,9 @@ document.addEventListener('DOMContentLoaded', () => {
             if (node) node.textContent = value;
         };
         setText('#nav-order-count', dashboard.total_orders);
-        setText('#metric-attention', dashboard.pending);
-        setText('#metric-confirmed', dashboard.confirmed);
-        setText('#metric-not-proceeding', Number(dashboard.declined) + Number(dashboard.cancelled));
-        setText('#metric-sales', money.format(dashboard.total_revenue));
         setText('#inventory-low-count', dashboard.low_stock_count);
         setText('#overview-pending', dashboard.pending);
-        setText('#overview-upcoming', dashboard.upcoming_confirmed);
+        setText('#overview-confirmed', dashboard.confirmed);
         setText('#overview-low-stock', dashboard.low_stock_count);
         setText('#overview-month-revenue', money.format(dashboard.month_revenue));
         setText('#overview-total-revenue', money.format(dashboard.total_revenue));
@@ -131,10 +144,11 @@ document.addEventListener('DOMContentLoaded', () => {
         setText('#report-average-order', money.format(dashboard.average_order));
         setText('#report-total-orders', dashboard.total_orders);
 
-        elements.tabs.querySelectorAll('button').forEach((button) => {
-            const count = button.dataset.status === 'all'
+        elements.orderFilters.forEach((button) => {
+            const status = button.dataset.orderFilter;
+            const count = status === 'all'
                 ? dashboard.total_orders
-                : (dashboard.status_counts[button.dataset.status] ?? 0);
+                : (dashboard.status_counts[status] ?? 0);
             button.querySelector('span').textContent = count;
         });
         document.querySelectorAll('[data-dashboard-status-count]').forEach((node) => {
@@ -175,6 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
             orders = payload.orders;
             ordersPagination = payload.pagination;
             if (!orders.some((order) => order.id === selectedOrderId)) {
+                elements.inspector.classList.remove('open');
                 selectedOrderId = orders[0]?.id ?? null;
             }
             render();
@@ -251,10 +266,21 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function isLowStock(item) {
+        return Number(item.quantity) <= Number(item.low_stock_threshold);
+    }
+
     function renderInventory() {
-        elements.inventoryBody.innerHTML = inventoryItems.length
-            ? inventoryItems.map((item) => {
-                const isLow = Number(item.quantity) <= Number(item.low_stock_threshold);
+        const lowStockOnly = window.location.hash === '#inventory/low-stock';
+        const visibleItems = lowStockOnly ? inventoryItems.filter(isLowStock) : inventoryItems;
+        document.querySelector('#inventory-list-title').textContent = lowStockOnly ? 'Low-stock items' : 'Current stock';
+        document.querySelector('#show-all-inventory').hidden = !lowStockOnly;
+        const emptyMessage = lowStockOnly
+            ? '<h3>No low-stock items</h3>'
+            : '<h3>No inventory items</h3><p>Add your first kitchen item.</p>';
+        elements.inventoryBody.innerHTML = visibleItems.length
+            ? visibleItems.map((item) => {
+                const isLow = isLowStock(item);
                 const quantity = Number(item.quantity).toLocaleString('en-PH', { maximumFractionDigits: 2 });
                 const threshold = Number(item.low_stock_threshold).toLocaleString('en-PH', { maximumFractionDigits: 2 });
                 return '<tr><td><strong>' + escapeHtml(item.name) + '</strong>' + (item.notes ? '<span class="cell-note">' + escapeHtml(item.notes) + '</span>' : '') + '</td>' +
@@ -263,13 +289,26 @@ document.addEventListener('DOMContentLoaded', () => {
                     '<td><span class="stock-badge ' + (isLow ? 'low' : 'good') + '">' + (isLow ? 'Low stock' : 'In stock') + '</span></td>' +
                     '<td><button class="row-action" data-inventory-edit="' + item.id + '"><span class="material-symbols-rounded">edit</span>Edit</button></td></tr>';
             }).join('')
-            : '<tr><td colspan="7"><div class="empty-state"><span class="material-symbols-rounded">inventory_2</span><h3>No inventory items</h3><p>Add your first kitchen item.</p></div></td></tr>';
+            : '<tr><td colspan="7"><div class="empty-state"><span class="material-symbols-rounded">inventory_2</span>' + emptyMessage + '</div></td></tr>';
         document.querySelector('#inventory-count').textContent = inventoryItems.length;
     }
+    function applyUpdatedOrder(updatedOrder) {
+        orders = orders.map((order) => order.database_id === updatedOrder.database_id ? { ...order, ...updatedOrder } : order);
+        render();
+    }
+
+    function canEditPayment(order) {
+        return order?.status === 'Pending confirmation' || order?.status === 'Confirmed';
+    }
+
     function renderInspector() {
         const order = orders.find((item) => item.id === selectedOrderId);
+        renderStatusActions(order?.status);
         elements.inspectorEmpty.hidden = Boolean(order);
         elements.inspectorContent.hidden = !order;
+        const paymentEditable = canEditPayment(order);
+        elements.paymentReceived.hidden = !order;
+        elements.paymentForm.hidden = !paymentEditable;
         if (!order) return;
 
         const schedule = formatSchedule(order.schedule);
@@ -292,13 +331,20 @@ document.addEventListener('DOMContentLoaded', () => {
             customerEmail.removeAttribute('href');
         }
         document.querySelector('#call-customer').href = `tel:${order.phone.replace(/\s/g, '')}`;
-        document.querySelector('#order-items').innerHTML = order.items.map((item) => `<div class="product-line">
-            <img src="${escapeHtml(item.image)}" alt="${escapeHtml(item.name)}">
+        const itemLines = order.items.map((item) => `<div class="product-line">
+            <img src="${escapeHtml(item.image)}" alt="" width="45" height="45">
             <div><strong>${escapeHtml(item.name)} (${escapeHtml(item.weight)})</strong><span>${escapeHtml(item.flavor)}</span></div>
             <strong>${money.format(item.line_total)}</strong>
-        </div>`).join('');
+        </div>`);
+        const additionalItems = itemLines.slice(2);
+        const moreItems = additionalItems.length
+            ? `<details class="additional-items"><summary>${additionalItems.length} more ${additionalItems.length === 1 ? 'belly' : 'bellies'}</summary><div class="product-lines">${additionalItems.join('')}</div></details>`
+            : '';
+        document.querySelector('#order-items').innerHTML = itemLines.slice(0, 2).join('') + moreItems;
         document.querySelector('#order-total').textContent = money.format(order.total);
-        document.querySelector('#order-schedule').textContent = schedule.full;
+        const scheduleTime = document.querySelector('#order-schedule');
+        scheduleTime.dateTime = order.schedule;
+        scheduleTime.textContent = schedule.full;
         document.querySelector('#order-fulfillment').textContent = order.fulfillment;
         document.querySelector('#order-payment').textContent = `${order.payment_method} · ${order.payment}`;
         document.querySelector('#order-note').textContent = order.note || 'No customer note.';
@@ -308,16 +354,12 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelector('#rider-draft').value = isDelivery ? riderDraft(order, schedule.full) : '';
         document.querySelector('#payment-amount-paid').textContent = money.format(order.amount_paid);
         document.querySelector('#payment-balance').textContent = money.format(order.remaining_balance);
-        document.querySelector('#payment-balance-row').hidden = Number(order.amount_paid) <= 0;
+        document.querySelector('#payment-balance-row').hidden = !paymentEditable || Number(order.amount_paid) <= 0;
         const paymentInput = document.querySelector('#amount-paid-input');
         paymentInput.max = order.total;
         paymentInput.value = order.amount_paid;
-        paymentInput.disabled = order.status === 'Completed';
-        elements.paymentForm.querySelector('[type="submit"]').disabled = order.status === 'Completed';
-        document.querySelector('#payment-help').textContent = order.status === 'Completed'
-            ? 'Completed orders are fully paid and locked.'
-            : 'Enter the total amount received so far. It will be included in sales.';
-        elements.statusSelect.value = order.status;
+        paymentInput.disabled = !paymentEditable;
+        elements.paymentForm.querySelector('[type="submit"]').disabled = !paymentEditable || savingPayment;
     }
 
     function riderDraft(order, formattedSchedule) {
@@ -326,15 +368,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const handoffLine = isDelivery
             ? `Drop-off: ${order.delivery_location || 'Address to be confirmed'}`
             : 'Handoff: Customer pickup at Bellyssimo';
-        const balanceLine = Number(order.remaining_balance) > 0
-            ? `Amount to collect: ${money.format(order.remaining_balance)}`
-            : 'Amount to collect: Fully paid';
+        let paymentLine = `Payment received: ${money.format(order.amount_paid)}`;
+        if (canEditPayment(order)) {
+            paymentLine = Number(order.remaining_balance) > 0
+                ? `Amount to collect: ${money.format(order.remaining_balance)}`
+                : 'Amount to collect: Fully paid';
+        }
         const notes = order.note_raw?.trim() || 'None';
 
         return `BELLYSSIMO ${isDelivery ? 'DELIVERY' : 'PICKUP'} DETAILS
 
 Order: #${order.id}
-Pickup point: Bellyssimo, Perayra Village, Maningcol
+Pickup point: Bellyssimo, ${config.pickupLocation}
 Pickup contact: ${window.bellyssimoAdmin.businessContact}
 ${handoffLine}
 
@@ -347,9 +392,14 @@ ${itemLines}
 
 Order total: ${money.format(order.total)}
 Payment: ${order.payment_method} · ${order.payment}
-${balanceLine}
+${paymentLine}
 
 Notes: ${notes}`;
+    }
+
+    function openOrderInspector() {
+        if (window.matchMedia('(max-width: 1180px)').matches) elements.inspector.classList.add('open');
+        elements.inspector.scrollTop = 0;
     }
 
     function selectOrder(id) {
@@ -358,7 +408,7 @@ Notes: ${notes}`;
         selectedOrderId = id;
         elements.body.querySelector('tr[data-order-id="' + CSS.escape(id) + '"]')?.classList.add('selected');
         renderInspector();
-        if (window.matchMedia('(max-width: 1180px)').matches) elements.inspector.classList.add('open');
+        openOrderInspector();
     }
 
     function showToast(message) {
@@ -381,18 +431,40 @@ Notes: ${notes}`;
         }
     });
 
+    function leaveOrderShortcut() {
+        if (orderShortcutActive) {
+            window.history.replaceState(window.history.state, '', '#orders');
+            orderShortcutActive = false;
+        }
+    }
+
     elements.search.addEventListener('input', () => {
+        leaveOrderShortcut();
         ++ordersRequestId;
         window.clearTimeout(orderSearchTimer);
         orderSearchTimer = window.setTimeout(() => fetchOrders(1), 250);
     });
-    elements.dateFilter.addEventListener('change', () => fetchOrders(1));
-    elements.tabs.addEventListener('click', (event) => {
-        const button = event.target.closest('button[data-status]');
-        if (!button) return;
-        activeStatus = button.dataset.status;
-        elements.tabs.querySelectorAll('button').forEach((item) => item.classList.toggle('active', item === button));
-        fetchOrders(1);
+    elements.dateFilter.addEventListener('change', () => {
+        leaveOrderShortcut();
+        return fetchOrders(1);
+    });
+    function selectOrderFilter(status) {
+        activeStatus = status;
+        elements.orderFilters.forEach((button) => {
+            button.setAttribute('aria-pressed', String(button.dataset.orderFilter === status));
+        });
+    }
+
+    elements.orderFilters.forEach((button) => {
+        button.addEventListener('click', () => {
+            leaveOrderShortcut();
+            selectOrderFilter(button.dataset.orderFilter);
+            fetchOrders(1);
+            if (elements.ordersNavFilters.contains(button) && sidebar.classList.contains('open')) {
+                closeSidebar();
+                menuButton.focus();
+            }
+        });
     });
     elements.ordersPrev.addEventListener('click', () => fetchOrders(ordersPagination.current_page - 1));
     elements.ordersNext.addEventListener('click', () => fetchOrders(ordersPagination.current_page + 1));
@@ -515,7 +587,7 @@ Notes: ${notes}`;
                 throw new Error(firstError ?? payload.message ?? 'Unable to update this order right now.');
             }
 
-            orders = orders.map((item) => item.database_id === payload.order.database_id ? payload.order : item);
+            applyUpdatedOrder(payload.order);
             elements.editDialog.close();
             reportsLoaded = false;
             await fetchOrders(ordersPagination.current_page);
@@ -531,8 +603,9 @@ Notes: ${notes}`;
     elements.paymentForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         const order = orders.find((item) => item.id === selectedOrderId);
-        if (!order) return;
+        if (elements.paymentForm.hidden || !canEditPayment(order) || savingPayment) return;
         const button = elements.paymentForm.querySelector('[type="submit"]');
+        savingPayment = true;
         button.disabled = true;
 
         try {
@@ -552,7 +625,7 @@ Notes: ${notes}`;
                 throw new Error(firstError ?? payload.message ?? 'Unable to save this payment right now.');
             }
 
-            orders = orders.map((item) => item.database_id === payload.order.database_id ? payload.order : item);
+            applyUpdatedOrder(payload.order);
             await fetchOrders(ordersPagination.current_page);
             customersLoaded = false;
             showToast(payload.message);
@@ -560,40 +633,29 @@ Notes: ${notes}`;
         } catch (error) {
             showToast(error.message);
         } finally {
-            button.disabled = orders.find((item) => item.id === selectedOrderId)?.status === 'Completed';
+            savingPayment = false;
+            button.disabled = !canEditPayment(orders.find((item) => item.id === selectedOrderId));
         }
     });
 
-    document.querySelector('#save-status').addEventListener('click', async () => {
-        const order = orders.find((item) => item.id === selectedOrderId);
-        if (!order) return;
-        const button = document.querySelector('#save-status');
-        button.disabled = true;
-
-        try {
-            const url = window.bellyssimoAdmin.statusUrlTemplate.replace('__ORDER__', order.database_id);
-            const response = await fetch(url, {
-                method: 'PATCH',
-                headers: {
-                    'Accept': 'application/json',
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': csrfToken,
-                },
-                body: JSON.stringify({ status: elements.statusSelect.value }),
-            });
-
-            if (!response.ok) throw new Error('Unable to update this order right now.');
-            const payload = await response.json();
-            orders = orders.map((item) => item.database_id === payload.order.database_id ? payload.order : item);
+    const renderStatusActions = window.bindOrderStatusActions({
+        statusUrlTemplate: config.statusUrlTemplate,
+        getOrder: () => orders.find((item) => item.id === selectedOrderId),
+        async onSaved(payload) {
+            applyUpdatedOrder(payload.order);
             await fetchOrders(ordersPagination.current_page);
             customersLoaded = false;
+            reportsLoaded = false;
             showToast(payload.message);
             await refreshSummary();
-        } catch (error) {
+        },
+        async onError(error) {
+            if (error.status === 409) {
+                await fetchOrders(ordersPagination.current_page);
+                await refreshSummary();
+            }
             showToast(error.message);
-        } finally {
-            button.disabled = false;
-        }
+        },
     });
 
     document.querySelector('#delete-order').addEventListener('click', () => {
@@ -721,18 +783,18 @@ Notes: ${notes}`;
             selectedOrderId = payload.order.id;
             elements.search.value = '';
             elements.dateFilter.value = 'all';
-            activeStatus = 'all';
-            elements.tabs.querySelectorAll('button').forEach((button) => button.classList.toggle('active', button.dataset.status === 'all'));
+            selectOrderFilter('all');
             elements.form.reset();
             deliveryLocation.hidden = true;
             deliveryLocation.querySelector('input').required = false;
             elements.dialog.close();
             reportsLoaded = false;
+            leaveOrderShortcut();
             window.location.hash = 'orders';
             await fetchOrders(1);
             await refreshSummary();
             customersLoaded = false;
-            if (window.matchMedia('(max-width: 1180px)').matches) elements.inspector.classList.add('open');
+            openOrderInspector();
             showToast(payload.message);
         } catch (error) {
             showToast(error.message);
@@ -752,9 +814,52 @@ Notes: ${notes}`;
     document.querySelector('#close-inspector').addEventListener('click', () => elements.inspector.classList.remove('open'));
 
     const allowedSections = ['overview', 'orders', 'customers', 'inventory', 'reports'];
+    const overviewLinks = new Map([
+        ['orders/pending', { section: 'orders', status: 'Pending confirmation', date: 'all', target: '#orders-list-title' }],
+        ['orders/confirmed', { section: 'orders', status: 'Confirmed', date: 'all', target: '#orders-list-title' }],
+        ['orders/confirmed-week', { section: 'orders', status: 'Confirmed', date: 'next7', target: '#orders-list-title' }],
+        ['inventory/low-stock', { section: 'inventory', target: '#inventory-list-title' }],
+        ['reports/month-collections', { section: 'reports', target: '#monthly-collections' }],
+    ]);
+    let currentSection = null;
+    function setOrdersNavExpanded(expanded) {
+        elements.ordersNavFilters.hidden = !expanded;
+        elements.ordersNavToggle.setAttribute('aria-expanded', String(expanded));
+    }
+
+    elements.ordersNavToggle.addEventListener('click', () => {
+        if (window.location.hash === '#orders') {
+            setOrdersNavExpanded(elements.ordersNavFilters.hidden);
+        } else {
+            // Keep keyboard focus on the disclosure when switching dashboard sections.
+            window.history.pushState(null, '', '#orders');
+            showSection();
+            window.scrollTo(0, 0);
+        }
+    });
+
     function showSection() {
         const requested = window.location.hash.slice(1);
-        const section = allowedSections.includes(requested) ? requested : 'overview';
+        const shortcut = overviewLinks.get(requested);
+        const section = shortcut?.section ?? (allowedSections.includes(requested) ? requested : 'overview');
+        const enteringOrders = currentSection !== null && currentSection !== 'orders';
+        if (section === 'orders' && (shortcut || orderShortcutActive || enteringOrders)) {
+            if (shortcut || orderShortcutActive) {
+                window.clearTimeout(orderSearchTimer);
+                elements.search.value = '';
+                selectOrderFilter(shortcut?.status ?? 'all');
+            }
+            orderShortcutActive = Boolean(shortcut);
+            elements.dateFilter.value = shortcut?.date ?? 'upcoming';
+            orders = [];
+            ordersPagination = { ...ordersPagination, total: 0, current_page: 1, last_page: 1 };
+            selectedOrderId = null;
+            elements.inspector.classList.remove('open');
+            render();
+            fetchOrders(1);
+        }
+        currentSection = section;
+        setOrdersNavExpanded(section === 'orders');
         document.querySelectorAll('[data-admin-section]').forEach((panel) => {
             panel.hidden = panel.dataset.adminSection !== section;
         });
@@ -765,8 +870,14 @@ Notes: ${notes}`;
             else link.removeAttribute('aria-current');
         });
         document.title = `${section[0].toUpperCase()}${section.slice(1)} | Toño's Bellyssimo Admin`;
+        if (section === 'inventory') renderInventory();
         if (section === 'customers' && !customersLoaded) fetchCustomers(1);
         if (section === 'reports') loadReports();
+        if (shortcut) {
+            const target = document.querySelector(shortcut.target);
+            target.focus({ preventScroll: true });
+            target.scrollIntoView({ block: 'start' });
+        }
     }
 
     window.addEventListener('hashchange', showSection);
@@ -829,7 +940,7 @@ Notes: ${notes}`;
             elements.inventoryDialog.close();
             renderInventory();
             await refreshSummary();
-            window.location.hash = 'inventory';
+            if (currentSection !== 'inventory') window.location.hash = 'inventory';
             showToast(payload.message);
         } catch (error) {
             showToast(error.message);

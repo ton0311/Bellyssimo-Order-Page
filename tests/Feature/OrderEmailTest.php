@@ -64,6 +64,7 @@ class OrderEmailTest extends TestCase
         $this->assertSame('Ana Santos', $body['template']['variables']['CUSTOMER_NAME']);
         $this->assertSame('TB-20261018-TEST', $body['template']['variables']['ORDER_REFERENCE']);
         $this->assertSame('₱2,000', $body['template']['variables']['ORDER_TOTAL']);
+        $this->assertSame('Pickup at Bañadero, Ozamiz', $body['template']['variables']['FULFILLMENT']);
         $this->assertSame(['ana@example.com'], $body['to']);
     }
 

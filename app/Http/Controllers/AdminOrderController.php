@@ -51,26 +51,16 @@ class AdminOrderController extends Controller
 
     public function index(): View
     {
-        $orderModels = Order::query()
-            ->latest('submitted_at')->orderByDesc('id')
-            ->limit(self::ORDERS_PER_PAGE)
-            ->get();
-        $orders = $orderModels
-            ->map(fn (Order $order): array => $this->dashboardPayload($order))
-            ->values();
+        $upcoming = $this->ordersListQuery(['date' => 'upcoming'])
+            ->paginate(self::ORDERS_PER_PAGE, page: 1);
+        $ordersPage = $this->paginatedOrdersPayload($upcoming);
         $inventoryItems = InventoryItem::query()->orderBy('name')->get();
         $dashboard = $this->dashboardData();
-        $totalOrders = $dashboard['total_orders'];
 
         return view('admin.orders', [
-            'orders' => $orders,
+            'orders' => $ordersPage['orders'],
             'packages' => self::PACKAGES,
-            'ordersPagination' => [
-                'current_page' => 1,
-                'last_page' => max(1, (int) ceil($totalOrders / self::ORDERS_PER_PAGE)),
-                'per_page' => self::ORDERS_PER_PAGE,
-                'total' => $totalOrders,
-            ],
+            'ordersPagination' => $ordersPage['pagination'],
             'customerCount' => Customer::query()->count(),
             'inventoryItems' => $inventoryItems,
             'dashboard' => $dashboard,
@@ -82,12 +72,11 @@ class AdminOrderController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:all,Pending confirmation,Confirmed,Completed,Declined,Cancelled'],
-            'date' => ['nullable', 'in:all,today,upcoming'],
+            'date' => ['nullable', 'in:all,today,upcoming,next7'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
-        $paginator = $this->filteredOrdersQuery($filters)
-            ->latest('submitted_at')->orderByDesc('id')
+        $paginator = $this->ordersListQuery($filters)
             ->paginate(self::ORDERS_PER_PAGE)
             ->withQueryString();
 
@@ -99,7 +88,7 @@ class AdminOrderController extends Controller
         $filters = $request->validate([
             'q' => ['nullable', 'string', 'max:100'],
             'status' => ['nullable', 'in:all,Pending confirmation,Confirmed,Completed,Declined,Cancelled'],
-            'date' => ['nullable', 'in:all,today,upcoming'],
+            'date' => ['nullable', 'in:all,today,upcoming,next7'],
         ]);
 
         return response()->streamDownload(function () use ($filters): void {
@@ -123,7 +112,7 @@ class AdminOrderController extends Controller
                 'Note',
             ]);
 
-            foreach ($this->filteredOrdersQuery($filters)->latest('submitted_at')->orderByDesc('id')->cursor() as $order) {
+            foreach ($this->ordersListQuery($filters)->cursor() as $order) {
                 $payload = $this->dashboardPayload($order);
                 $writeCsv([
                     $payload['id'],
@@ -197,13 +186,30 @@ class AdminOrderController extends Controller
         $month = is_string($requestedMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requestedMonth) === 1
             ? CarbonImmutable::createFromFormat('!Y-m', $requestedMonth)->startOfMonth()
             : CarbonImmutable::now()->startOfMonth();
-        $monthEnd = $month->endOfMonth();
-        $orderModels = Order::query()
+        $requestedStatus = $request->query('status');
+        $orderStatus = match ($requestedStatus) {
+            'pending' => 'Pending confirmation',
+            'confirmed' => 'Confirmed',
+            'completed' => 'Completed',
+            default => null,
+        };
+        $requestedView = $request->query('view');
+        $scheduleView = in_array($requestedView, ['orders', 'kitchen', 'handoffs'], true) ? $requestedView : 'orders';
+
+        $monthOrders = Order::query()
+            ->where('preferred_date', '>=', $month->toDateString())
+            ->where('preferred_date', '<', $month->addMonth()->toDateString());
+        $orderModels = (clone $monthOrders)
             ->whereNotIn('status', ['Declined', 'Cancelled'])
-            ->whereBetween('preferred_date', [$month->toDateString(), $monthEnd->toDateString()])
+            ->when($orderStatus, fn (Builder $query, string $status): Builder => $query->where('status', $status))
             ->orderBy('preferred_date')
             ->orderBy('preferred_time')
             ->get();
+        $pendingCount = match ($orderStatus) {
+            null => $orderModels->where('status', 'Pending confirmation')->count(),
+            'Pending confirmation' => $orderModels->count(),
+            default => $monthOrders->where('status', 'Pending confirmation')->count(),
+        };
         $orders = $orderModels
             ->map(fn (Order $order): array => $this->dashboardPayload($order))
             ->values();
@@ -224,6 +230,8 @@ class AdminOrderController extends Controller
 
         return view('admin.schedule', [
             'month' => $month,
+            'scheduleStatus' => $orderStatus === null ? 'all' : $requestedStatus,
+            'scheduleView' => $scheduleView,
             'days' => $days,
             'orders' => $orders,
             'allOrdersCount' => Order::query()->count(),
@@ -231,7 +239,7 @@ class AdminOrderController extends Controller
             'totalBellies' => $orderModels->sum('quantity'),
             'pickupCount' => $orderModels->where('fulfillment', 'Pickup')->count(),
             'deliveryCount' => $orderModels->where('fulfillment', 'Delivery')->count(),
-            'pendingCount' => $orderModels->where('status', 'Pending confirmation')->count(),
+            'pendingCount' => $pendingCount,
         ]);
     }
 
@@ -312,28 +320,27 @@ class AdminOrderController extends Controller
         OrderAuditLogger $auditLogger,
     ): JsonResponse {
         $status = $request->validated('status');
-        $previousStatus = $order->status;
-        $beforeValues = $order->only(['status', 'payment_status', 'amount_paid', 'completed_at']);
-        $updates = ['status' => $status];
+        [$order, $previousStatus] = DB::transaction(function () use ($order, $status, $request, $auditLogger): array {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->getKey());
+            $previousStatus = $order->status;
+            $expectedStatus = $request->validated('expected_status');
+            abort_if($expectedStatus !== null && $previousStatus !== $expectedStatus, 409, 'This order’s status has already changed. Check its current status before continuing.');
 
-        if ($status === 'Completed') {
-            $updates['payment_status'] = 'Paid';
-            $updates['amount_paid'] = $order->order_total;
-            $updates['completed_at'] = $order->completed_at ?? now();
-        }
+            $beforeValues = $order->only(['status', 'payment_status', 'amount_paid', 'completed_at']);
+            $updates = ['status' => $status];
+            if ($status === 'Completed') {
+                $updates['payment_status'] = 'Paid';
+                $updates['amount_paid'] = $order->order_total;
+                $updates['completed_at'] = $order->completed_at ?? now();
+            }
 
-        $order->update($updates);
-        $order->refresh();
+            $order->update($updates);
+            if ($order->wasChanged(array_keys($beforeValues))) {
+                $auditLogger->record($order, 'status_updated', $beforeValues, $order->only(array_keys($beforeValues)), $request);
+            }
 
-        if ($beforeValues !== $order->only(array_keys($beforeValues))) {
-            $auditLogger->record(
-                $order,
-                'status_updated',
-                $beforeValues,
-                $order->only(array_keys($beforeValues)),
-                $request,
-            );
-        }
+            return [$order, $previousStatus];
+        });
 
         $emailKinds = match ($status) {
             'Confirmed' => array_values(array_filter([
@@ -468,29 +475,44 @@ class AdminOrderController extends Controller
         Order $order,
         OrderAuditLogger $auditLogger,
     ): JsonResponse {
-        $beforeValues = $order->only(['amount_paid', 'payment_status']);
         $amountPaid = (int) $request->validated('amount_paid');
-        $paymentStatus = match (true) {
-            $amountPaid === 0 => 'Unpaid',
-            $amountPaid >= $order->order_total => 'Paid',
-            default => 'Deposit received',
-        };
+        $order = DB::transaction(function () use ($order, $amountPaid, $auditLogger, $request): Order {
+            $order = Order::query()->lockForUpdate()->findOrFail($order->getKey());
+            if (in_array($order->status, ['Cancelled', 'Declined'], true)) {
+                throw ValidationException::withMessages([
+                    'amount_paid' => 'Payment received is read-only for cancelled and declined orders.',
+                ]);
+            }
 
-        $order->update([
-            'amount_paid' => $amountPaid,
-            'payment_status' => $paymentStatus,
-        ]);
-        $order->refresh();
+            $orderTotal = (int) $order->order_total;
+            $errors = [];
+            if ($amountPaid > $orderTotal) {
+                $errors[] = 'The amount received cannot be more than the order total.';
+            }
+            if ($order->status === 'Completed' && $amountPaid !== $orderTotal) {
+                $errors[] = 'Completed orders must remain fully paid.';
+            }
+            if ($errors !== []) {
+                throw ValidationException::withMessages(['amount_paid' => $errors]);
+            }
 
-        if ($beforeValues !== $order->only(array_keys($beforeValues))) {
-            $auditLogger->record(
-                $order,
-                'payment_updated',
-                $beforeValues,
-                $order->only(array_keys($beforeValues)),
-                $request,
-            );
-        }
+            $beforeValues = $order->only(['amount_paid', 'payment_status']);
+            $order->update([
+                'amount_paid' => $amountPaid,
+                'payment_status' => match (true) {
+                    $order->status === 'Completed' => 'Paid',
+                    $amountPaid === 0 => 'Unpaid',
+                    $amountPaid === $orderTotal => 'Paid',
+                    default => 'Deposit received',
+                },
+            ]);
+            $afterValues = $order->only(array_keys($beforeValues));
+            if ($beforeValues !== $afterValues) {
+                $auditLogger->record($order, 'payment_updated', $beforeValues, $afterValues, $request);
+            }
+
+            return $order;
+        });
 
         return response()->json([
             'message' => $amountPaid > 0 ? 'Payment amount saved.' : 'Payment amount cleared.',
@@ -549,7 +571,9 @@ class AdminOrderController extends Controller
         };
         $fulfillment = $order->fulfillment === 'Delivery'
             ? 'Delivery · '.$order->delivery_location
-            : 'Pickup · Perayra Village, Maningcol';
+            : 'Pickup · '.config('store.pickup_location');
+        $completed = $order->status === 'Completed';
+        $amountPaid = $completed ? $order->order_total : $order->amount_paid;
 
         return [
             'database_id' => $order->getKey(),
@@ -564,11 +588,11 @@ class AdminOrderController extends Controller
             'fulfillment' => $fulfillment,
             'fulfillment_method' => $order->fulfillment,
             'delivery_location' => $order->delivery_location,
-            'payment' => $order->payment_status,
+            'payment' => $completed ? 'Paid' : $order->payment_status,
             'payment_method' => $order->payment_method,
             'total' => $order->order_total,
-            'amount_paid' => $order->amount_paid,
-            'remaining_balance' => max(0, $order->order_total - $order->amount_paid),
+            'amount_paid' => $amountPaid,
+            'remaining_balance' => max(0, $order->order_total - $amountPaid),
             'status' => $order->status,
             'created' => 'Added '.$order->submitted_at->diffForHumans(),
             'note' => $order->notes ?: 'No customer note.',
@@ -579,9 +603,14 @@ class AdminOrderController extends Controller
     /**
      * @param  array<string, mixed>  $filters
      */
-    private function filteredOrdersQuery(array $filters): Builder
+    private function ordersListQuery(array $filters): Builder
     {
-        $query = Order::query();
+        $now = CarbonImmutable::now('Asia/Manila')->startOfMinute();
+        $slots = Order::query()->select('orders.*')->selectRaw(
+            'CASE WHEN (DATE(preferred_date), TIME(preferred_time)) >= (?, ?) THEN 1 ELSE 0 END AS is_upcoming',
+            [$now->toDateString(), $now->toTimeString()],
+        );
+        $query = Order::query()->fromSub($slots, 'orders');
         $search = trim((string) ($filters['q'] ?? ''));
 
         if ($search !== '') {
@@ -601,14 +630,31 @@ class AdminOrderController extends Controller
         }
 
         $date = $filters['date'] ?? 'all';
-        $today = CarbonImmutable::now('Asia/Manila')->toDateString();
         if ($date === 'today') {
-            $query->whereDate('preferred_date', $today);
+            $query->whereDate('preferred_date', $now->toDateString());
         } elseif ($date === 'upcoming') {
-            $query->whereDate('preferred_date', '>', $today);
+            $query->where('is_upcoming', 1);
+        } elseif ($date === 'next7') {
+            [$start, $exclusiveEnd] = $this->nextSevenDaysRange($now);
+            $query->where('preferred_date', '>=', $start)->where('preferred_date', '<', $exclusiveEnd);
         }
 
-        return $query;
+        return $query->orderByDesc('is_upcoming')
+            ->orderByRaw('CASE WHEN is_upcoming = 0 THEN DATE(preferred_date) END DESC')
+            ->orderByRaw('CASE WHEN is_upcoming = 0 THEN TIME(preferred_time) END DESC')
+            ->orderByRaw('DATE(preferred_date) ASC, TIME(preferred_time) ASC')
+            ->latest('submitted_at')
+            ->orderByDesc('id');
+    }
+
+    /**
+     * Today and the following seven calendar days, with an exclusive upper bound.
+     *
+     * @return array{string, string}
+     */
+    private function nextSevenDaysRange(CarbonImmutable $today): array
+    {
+        return [$today->toDateString(), $today->addDays(8)->toDateString()];
     }
 
     /**
@@ -636,19 +682,22 @@ class AdminOrderController extends Controller
     private function dashboardData(): array
     {
         $today = CarbonImmutable::now('Asia/Manila')->startOfDay();
-        $todayDate = $today->toDateString();
-        $weekEndDate = $today->addDays(7)->toDateString();
+        [$todayDate, $weekEndExclusive] = $this->nextSevenDaysRange($today);
 
-        $summary = Order::query()
+        $collections = Order::query()
+            ->select(['status', 'submitted_at', 'preferred_date', 'order_total'])
+            ->selectRaw('CASE WHEN status = ? THEN order_total ELSE amount_paid END as amount_received', ['Completed']);
+
+        $summary = DB::query()->fromSub($collections, 'collections')
             ->selectRaw('COUNT(*) as total_orders')
-            ->selectRaw('COALESCE(SUM(amount_paid), 0) as total_revenue')
+            ->selectRaw('COALESCE(SUM(amount_received), 0) as total_revenue')
             ->selectRaw(
-                'COALESCE(AVG(CASE WHEN status = ? AND payment_status = ? THEN order_total END), 0) as average_order',
-                ['Completed', 'Paid'],
+                'COALESCE(AVG(CASE WHEN status = ? THEN order_total END), 0) as average_order',
+                ['Completed'],
             )
             ->selectRaw(
-                'SUM(CASE WHEN status = ? AND preferred_date BETWEEN ? AND ? THEN 1 ELSE 0 END) as upcoming_confirmed',
-                ['Confirmed', $todayDate, $weekEndDate],
+                'SUM(CASE WHEN status = ? AND preferred_date >= ? AND preferred_date < ? THEN 1 ELSE 0 END) as upcoming_confirmed',
+                ['Confirmed', $todayDate, $weekEndExclusive],
             )
             ->selectRaw(
                 'SUM(CASE WHEN status = ? AND preferred_date < ? THEN 1 ELSE 0 END) as overdue_pending',
@@ -667,7 +716,7 @@ class AdminOrderController extends Controller
         $months = collect(range(5, 0))->map(
             fn (int $offset): CarbonImmutable => $today->startOfMonth()->subMonths($offset),
         );
-        $monthlyQuery = Order::query()
+        $monthlyQuery = DB::query()->fromSub($collections, 'collections')
             ->where('submitted_at', '>=', $months->first()->utc()->format('Y-m-d H:i:s'))
             ->where('submitted_at', '<', $today->startOfMonth()->addMonth()->utc()->format('Y-m-d H:i:s'))
             ->selectRaw('COUNT(*) as ignored_total');
@@ -678,11 +727,11 @@ class AdminOrderController extends Controller
 
             $monthlyQuery
                 ->selectRaw(
-                    "COALESCE(SUM(CASE WHEN amount_paid > 0 AND submitted_at >= ? AND submitted_at < ? THEN amount_paid ELSE 0 END), 0) as revenue_{$index}",
+                    "COALESCE(SUM(CASE WHEN submitted_at >= ? AND submitted_at < ? THEN amount_received ELSE 0 END), 0) as revenue_{$index}",
                     [$from, $until],
                 )
                 ->selectRaw(
-                    "SUM(CASE WHEN amount_paid > 0 AND submitted_at >= ? AND submitted_at < ? THEN 1 ELSE 0 END) as orders_{$index}",
+                    "SUM(CASE WHEN amount_received > 0 AND submitted_at >= ? AND submitted_at < ? THEN 1 ELSE 0 END) as orders_{$index}",
                     [$from, $until],
                 );
         }
