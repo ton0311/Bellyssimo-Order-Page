@@ -263,10 +263,12 @@
                             <div class="payment-summary">
                                 <div><h3 id="payment-received-heading">Payment received</h3><strong id="payment-amount-paid"></strong></div>
                                 <div class="balance" id="payment-balance-row" hidden><span>Remaining balance</span><strong id="payment-balance"></strong></div>
+                                <div id="payment-discount-row" hidden><span>Discount</span><strong id="payment-discount"></strong></div>
                             </div>
                             <form id="payment-form" aria-labelledby="payment-received-heading" hidden>
-                                <label for="amount-paid-input">Total received so far</label>
-                                <span class="currency-input"><b>₱</b><input id="amount-paid-input" name="amount_paid" type="number" min="0" step="1" inputmode="numeric" required></span>
+                                <label for="amount-paid-input" id="amount-paid-label">Total received so far (₱)</label>
+                                <span class="currency-input"><b aria-hidden="true">₱</b><input id="amount-paid-input" name="amount_paid" type="number" min="0" step="1" inputmode="numeric" required></span>
+                                <small id="completed-payment-help" hidden>Include any deposit. A lower total records a discount and keeps the order settled.</small>
                                 <button class="primary-button" type="submit">Save payment</button>
                             </form>
                         </section>
@@ -349,7 +351,7 @@
 
             <section class="admin-section" data-admin-section="reports" id="reports" hidden>
                 <div class="page-heading">
-                    <div><p class="eyebrow">Business reports</p><h1>Revenue and order performance</h1><p>Total collected includes recorded deposits and full payments across all order statuses. Monthly figures group current collections by booking month, not payment receipt date.</p></div>
+                    <div><p class="eyebrow">Business reports</p><h1>Revenue and order performance</h1><p>Amount collected includes deposits and final payments after discounts. Monthly figures group collections by booking month.</p></div>
                     <a class="secondary-button" href="#orders" data-section-link="orders"><span class="material-symbols-rounded">receipt_long</span>View order details</a>
                 </div>
                 <div class="metrics">

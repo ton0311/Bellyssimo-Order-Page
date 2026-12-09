@@ -50,7 +50,7 @@ class AdminCustomerController extends Controller
                     ['Completed', 'Paid'],
                 )
                 ->selectRaw(
-                    'COALESCE(SUM(CASE WHEN status = ? AND payment_status = ? THEN order_total ELSE 0 END), 0) as lifetime_value',
+                    'COALESCE(SUM(CASE WHEN status = ? AND payment_status = ? THEN order_total - discount_amount ELSE 0 END), 0) as lifetime_value',
                     ['Completed', 'Paid'],
                 )
                 ->groupBy('customer_name', 'contact_number')

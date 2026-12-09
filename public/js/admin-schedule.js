@@ -30,7 +30,7 @@ document.addEventListener('DOMContentLoaded', () => {
         statusUrlTemplate: config.statusUrlTemplate,
         getOrder: () => selectedOrder,
         onSaved({ order }) {
-            const status = order.status === 'Completed' ? 'Completed and paid in full' : order.status;
+            const status = order.status === 'Completed' ? `Completed · ${money.format(order.amount_paid)} received` : order.status;
             refreshSchedule(`Order #${order.id} · ${status}`);
         },
         onError(error, order) {
@@ -90,7 +90,10 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelector('#schedule-date').textContent = dateFormat.format(scheduledDate);
         document.querySelector('#schedule-time').textContent = timeFormat.format(scheduledDate);
         document.querySelector('#schedule-fulfillment').textContent = order.fulfillment;
-        document.querySelector('#schedule-payment').textContent = `${money.format(order.total)} · ${order.payment_method} · ${order.payment}`;
+        const paymentDetails = order.status === 'Completed'
+            ? `${money.format(order.amount_paid)} received${order.discount_amount > 0 ? ` · ${money.format(order.discount_amount)} discount` : ''}`
+            : order.payment;
+        document.querySelector('#schedule-payment').textContent = `${money.format(order.total)} · ${order.payment_method} · ${paymentDetails}`;
         document.querySelector('#schedule-status').textContent = order.status;
         document.querySelector('#schedule-note').textContent = order.note;
         document.querySelector('#schedule-item-count').textContent = `(${order.items.length})`;

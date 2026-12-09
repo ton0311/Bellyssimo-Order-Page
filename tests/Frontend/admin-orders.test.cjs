@@ -136,7 +136,7 @@ function dashboardHarness(initialHash = '') {
     function inspectOrder(status, filter = 'all') {
         const order = {
             id: 'TB-1', database_id: 1, status, customer: 'Anna', phone: '09170000001',
-            schedule: '2030-01-15T15:45', fulfillment_method: 'Pickup', total: 2000, items: [{ weight: '3 kg' }],
+            schedule: '2030-01-15T15:45', fulfillment_method: 'Pickup', total: 2000, amount_paid: 0, items: [{ weight: '3 kg' }],
         };
         context.api.setOrders([order], filter);
         get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
@@ -153,7 +153,7 @@ function scheduleHarness(status) {
     const { context, get, requests, statusActions } = adminPageHarness();
     const order = {
         id: 'TB-SCHEDULE', database_id: 17, status, customer: 'Anna', phone: '09170000001',
-        schedule: '2030-01-15T15:45', fulfillment: 'Pickup', total: 2000, items: [],
+        schedule: '2030-01-15T15:45', fulfillment: 'Pickup', total: 2000, amount_paid: 500, items: [],
     };
     const filter = status === 'Confirmed' ? 'confirmed' : 'pending';
     const url = `https://example.test/admin/schedule?month=2030-01&status=${filter}`;
@@ -472,7 +472,7 @@ test('order selection shows only the actions for its current status', () => {
     }
 });
 
-test('every order shows payment received and only pending or confirmed orders allow edits', async () => {
+test('orders show payment received and completed orders allow editing the final receipt', async () => {
     const { api, get, inspectOrder, requests } = dashboardHarness();
     const pending = {
         ...inspectOrder('Pending confirmation'), payment_method: 'GCash',
@@ -480,7 +480,7 @@ test('every order shows payment received and only pending or confirmed orders al
     };
     const completed = {
         ...pending, database_id: 2, id: 'TB-COMPLETED', status: 'Completed',
-        payment: 'Paid', amount_paid: 2000, remaining_balance: 0,
+        payment: 'Paid', amount_paid: 1800, remaining_balance: 0, discount_amount: 200,
     };
     const confirmed = {
         ...pending, database_id: 3, id: 'TB-CONFIRMED', status: 'Confirmed',
@@ -493,7 +493,7 @@ test('every order shows payment received and only pending or confirmed orders al
     const form = get('#payment-form');
     const input = get('#amount-paid-input');
     const visits = [
-        [completed, true], [completed, true], [pending, false], [declined, true], [cancelled, true], [confirmed, false],
+        [completed, false], [pending, false], [declined, true], [cancelled, true], [confirmed, false],
     ];
     for (const [order, readOnly] of visits) {
         get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
@@ -503,6 +503,12 @@ test('every order shows payment received and only pending or confirmed orders al
         assert.equal(input.disabled, readOnly, order.status);
         assert.equal(get('#order-payment').textContent, `GCash · ${order.payment}`);
         assert.equal(get('#payment-amount-paid').textContent, `₱${order.amount_paid.toLocaleString('en-PH')}`);
+        assert.equal(get('#payment-discount-row').hidden, order !== completed);
+        if (order === completed) {
+            assert.equal(input.value, 1800);
+            assert.equal(get('#payment-discount').textContent, '₱200');
+            assert.equal(get('#payment-balance-row').hidden, true);
+        }
         if (readOnly) {
             const submission = form.listeners.submit({ preventDefault() {} });
             assert.equal(requests.length, 0, `No payment request for ${order.status}`);
@@ -518,7 +524,9 @@ test('saving a payment replaces the cumulative amount and immediately shows the 
     api.setOrders([order], 'all');
     get('#amount-paid-input').value = '750';
     const submission = get('#payment-form').listeners.submit({ preventDefault() {} });
-    assert.deepEqual(JSON.parse(requests[0].options.body), { amount_paid: 750 });
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+        amount_paid: 750, expected_status: 'Confirmed', expected_amount_paid: 500, expected_order_total: 2000,
+    });
     const updated = { ...order, payment: 'Deposit received', amount_paid: 750, remaining_balance: 1250 };
     requests[0].respond({ order: updated, message: 'Payment saved.' });
     await settle();
@@ -528,6 +536,27 @@ test('saving a payment replaces the cumulative amount and immediately shows the 
     await settle();
     requests[2].respond({ dashboard: { monthly: [], status_counts: {} }, customer_count: 1, inventory_count: 0 });
     await submission;
+});
+
+test('a completed receipt can be zero and a conflicting edit reloads the saved receipt', async () => {
+    const { api, get, inspectOrder, requests } = dashboardHarness();
+    const order = { ...inspectOrder('Completed'), amount_paid: 1800, discount_amount: 200, remaining_balance: 0 };
+    api.setOrders([order], 'all');
+    get('#amount-paid-input').value = '0';
+    const submit = get('#payment-form').listeners.submit({ preventDefault() {} });
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+        amount_paid: 0, expected_status: 'Completed', expected_amount_paid: 1800, expected_order_total: 2000,
+    });
+    requests[0].respond({ message: 'Payment was updated. Review the current amount.' }, 409);
+    await settle();
+    const latest = { ...order, amount_paid: 1750, discount_amount: 250 };
+    requests[1].respond({ orders: [latest], pagination: pagination(1, 1, 1) });
+    await settle();
+    requests[2].respond({ dashboard: { monthly: [], status_counts: {} }, customer_count: 1, inventory_count: 0 });
+    await submit;
+    assert.equal(get('#amount-paid-input').value, 1750);
+    assert.equal(get('#payment-discount').textContent, '₱250');
+    assert.match(get('#toast-message').textContent, /Review the current amount/);
 });
 
 test('changing status refreshes the active filter and removes a nonmatching order', async () => {
@@ -553,11 +582,22 @@ test('changing status refreshes the active filter and removes a nonmatching orde
 test('an unsuccessful status action re-enables both choices and can be retried', async () => {
     const { api, get, inspectOrder, requests, statusActions } = dashboardHarness();
     inspectOrder('Confirmed');
-    const first = statusActions.Completed.listeners.click();
+    statusActions.Completed.listeners.click();
+    assert.equal(requests.length, 0);
+    assert.equal(get('#completion-amount-paid').value, 2000);
+    get('#completion-amount-paid').value = '1500';
+    const first = get('#completion-payment-form').listeners.submit({ preventDefault() {} });
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+        status: 'Completed', expected_status: 'Confirmed', amount_paid: 1500, expected_amount_paid: 0, expected_order_total: 2000,
+    });
     requests[0].respond({ message: 'Update unavailable' }, 503);
     await first;
     await settle();
     assert.ok(get('#toast-message').textContent);
+    assert.equal(get('#completion-payment-form').hidden, false);
+    assert.equal(get('#completion-amount-paid').value, '1500');
+    get('#cancel-completion').listeners.click();
+    assert.equal(get('#completion-payment-form').hidden, true);
     assert.equal(statusActions.Completed.disabled, false);
     assert.equal(statusActions.Cancelled.disabled, false);
     assert.equal(api.state().orders[0].status, 'Confirmed');
@@ -595,12 +635,19 @@ for (const [status, target] of [
         assert.equal(get('#schedule-dialog').open, true);
         assert.equal(statusActions[target].hidden, false);
 
-        const update = statusActions[target].listeners.click();
+        let update = statusActions[target].listeners.click();
+        const expected = { status: target, expected_status: status };
+        if (target === 'Completed') {
+            assert.equal(requests.length, 0);
+            assert.equal(get('#completion-amount-paid').value, 2000);
+            update = get('#completion-payment-form').listeners.submit({ preventDefault() {} });
+            Object.assign(expected, { amount_paid: 2000, expected_amount_paid: 500, expected_order_total: 2000 });
+        }
         assert.equal(requests[0].url, 'https://example.test/orders/17/status');
         assert.equal(requests[0].options.method, 'PATCH');
         assert.equal(requests[0].options.headers['X-CSRF-TOKEN'], 'csrf');
-        assert.deepEqual(JSON.parse(requests[0].options.body), { status: target, expected_status: status });
-        requests[0].respond({ order: { id: 'TB-SCHEDULE', database_id: 17, status: target }, message: 'Order updated.' });
+        assert.deepEqual(JSON.parse(requests[0].options.body), expected);
+        requests[0].respond({ order: { id: 'TB-SCHEDULE', database_id: 17, status: target, amount_paid: 2000 }, message: 'Order updated.' });
         await update;
         await settle();
         assert.deepEqual(reloads, [url]);

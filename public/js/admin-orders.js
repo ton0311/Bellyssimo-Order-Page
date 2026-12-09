@@ -298,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function canEditPayment(order) {
-        return order?.status === 'Pending confirmation' || order?.status === 'Confirmed';
+        return ['Pending confirmation', 'Confirmed', 'Completed'].includes(order?.status);
     }
 
     function renderInspector() {
@@ -354,8 +354,15 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelector('#rider-draft').value = isDelivery ? riderDraft(order, schedule.full) : '';
         document.querySelector('#payment-amount-paid').textContent = money.format(order.amount_paid);
         document.querySelector('#payment-balance').textContent = money.format(order.remaining_balance);
-        document.querySelector('#payment-balance-row').hidden = !paymentEditable || Number(order.amount_paid) <= 0;
+        const completed = order.status === 'Completed';
+        document.querySelector('#payment-balance-row').hidden = completed || !paymentEditable || Number(order.amount_paid) <= 0;
+        document.querySelector('#payment-discount-row').hidden = !completed || !(order.discount_amount > 0);
+        document.querySelector('#payment-discount').textContent = money.format(order.discount_amount ?? 0);
+        document.querySelector('#amount-paid-label').textContent = completed ? 'Final payment received (₱)' : 'Total received so far (₱)';
+        document.querySelector('#completed-payment-help').hidden = !completed;
         const paymentInput = document.querySelector('#amount-paid-input');
+        if (completed) paymentInput.setAttribute('aria-describedby', 'completed-payment-help');
+        else paymentInput.removeAttribute('aria-describedby');
         paymentInput.max = order.total;
         paymentInput.value = order.amount_paid;
         paymentInput.disabled = !paymentEditable;
@@ -369,7 +376,7 @@ document.addEventListener('DOMContentLoaded', () => {
             ? `Drop-off: ${order.delivery_location || 'Address to be confirmed'}`
             : 'Handoff: Customer pickup at Bellyssimo';
         let paymentLine = `Payment received: ${money.format(order.amount_paid)}`;
-        if (canEditPayment(order)) {
+        if (order.status === 'Pending confirmation' || order.status === 'Confirmed') {
             paymentLine = Number(order.remaining_balance) > 0
                 ? `Amount to collect: ${money.format(order.remaining_balance)}`
                 : 'Amount to collect: Fully paid';
@@ -617,11 +624,20 @@ Notes: ${notes}`;
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': csrfToken,
                 },
-                body: JSON.stringify({ amount_paid: Number(document.querySelector('#amount-paid-input').value) }),
+                body: JSON.stringify({
+                    amount_paid: Number(document.querySelector('#amount-paid-input').value),
+                    expected_status: order.status,
+                    expected_amount_paid: order.amount_paid,
+                    expected_order_total: order.total,
+                }),
             });
             const payload = await response.json();
             if (!response.ok) {
                 const firstError = Object.values(payload.errors ?? {})[0]?.[0];
+                if (response.status === 409) {
+                    await fetchOrders(ordersPagination.current_page);
+                    await refreshSummary();
+                }
                 throw new Error(firstError ?? payload.message ?? 'Unable to save this payment right now.');
             }
 

@@ -24,6 +24,9 @@ class UpdateOrderPaymentRequest extends FormRequest
     {
         return [
             'amount_paid' => ['required', 'integer', 'min:0'],
+            'expected_status' => ['sometimes', 'required', 'in:Pending confirmation,Confirmed,Completed,Cancelled,Declined'],
+            'expected_amount_paid' => ['sometimes', 'required', 'integer', 'min:0'],
+            'expected_order_total' => ['sometimes', 'required', 'integer', 'min:0'],
         ];
     }
 }

@@ -355,7 +355,7 @@ class AdminOrderPageTest extends TestCase
 
         $this->assertSame([
             'Pending confirmation' => ['Confirmed' => 'Accept order', 'Declined' => 'Decline order'],
-            'Confirmed' => ['Completed' => 'Completed', 'Cancelled' => 'Cancelled'],
+            'Confirmed' => ['Completed' => 'Complete order', 'Cancelled' => 'Cancelled'],
         ], $actions);
 
         $inspectorOrder = [];
@@ -376,6 +376,7 @@ class AdminOrderPageTest extends TestCase
         $this->patchJson(route('admin.orders.status', $order), [
             'status' => 'Completed',
             'expected_status' => 'Confirmed',
+            'amount_paid' => 1750,
         ])->assertConflict();
 
         $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Cancelled', 'amount_paid' => 100, 'completed_at' => null]);
@@ -720,6 +721,137 @@ class AdminOrderPageTest extends TestCase
         $this->assertNotNull($order->completed_at);
     }
 
+    #[TestWith([500, 1800, 200])]
+    #[TestWith([0, 0, 2000])]
+    public function test_completing_an_order_records_the_final_receipt_and_settles_the_discount(
+        int $deposit,
+        int $received,
+        int $discount,
+    ): void {
+        Bus::fake([SendOrderEmail::class]);
+        $order = Order::factory()->create([
+            'status' => 'Confirmed',
+            'email' => 'customer@example.com',
+            'payment_status' => $deposit > 0 ? 'Deposit received' : 'Unpaid',
+            'amount_paid' => $deposit,
+        ]);
+
+        $this->patchJson(route('admin.orders.status', $order), [
+            'status' => 'Completed',
+            'expected_status' => 'Confirmed',
+            'expected_amount_paid' => $deposit,
+            'amount_paid' => $received,
+        ])->assertOk()->assertJsonPaths([
+            'order.status' => 'Completed', 'order.payment' => 'Paid', 'order.total' => 2000,
+            'order.amount_paid' => $received, 'order.discount_amount' => $discount, 'order.remaining_balance' => 0,
+        ]);
+
+        $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed'])
+            ->assertOk()->assertJsonPath('order.amount_paid', $received);
+        $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed', 'amount_paid' => 2000])
+            ->assertConflict();
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id, 'amount_paid' => $received, 'order_total' => 2000, 'discount_amount' => $discount,
+        ]);
+        $this->getJson(route('admin.dashboard.summary'))->assertOk()->assertJsonPaths([
+            'dashboard.total_revenue' => $received, 'dashboard.month_revenue' => $received,
+            'dashboard.average_order' => $received, 'dashboard.completed' => 1,
+        ]);
+        Bus::assertDispatched(SendOrderEmail::class, 1);
+    }
+
+    public function test_admin_can_correct_a_completed_receipt_and_remove_its_discount(): void
+    {
+        Bus::fake([SendOrderEmail::class]);
+        $completedAt = now()->subDay()->startOfMinute();
+        $order = Order::factory()->create([
+            'status' => 'Completed', 'payment_status' => 'Paid', 'amount_paid' => 2000,
+            'completed_at' => $completedAt, 'email' => 'customer@example.com',
+        ]);
+
+        $this->patchJson(route('admin.orders.payment', $order), [
+            'expected_status' => 'Completed', 'expected_amount_paid' => 2000, 'amount_paid' => 1700,
+        ])->assertOk()->assertJsonPaths([
+            'order.total' => 2000, 'order.amount_paid' => 1700, 'order.discount_amount' => 300,
+            'order.payment' => 'Paid', 'order.remaining_balance' => 0,
+        ]);
+        $audit = $order->audits()->where('event', 'payment_updated')->sole();
+        $this->assertSame(2000, $audit->before_values['amount_paid']);
+        $this->assertSame(1700, $audit->after_values['amount_paid']);
+        $this->assertSame(300, $audit->after_values['discount_amount']);
+
+        $this->patchJson(route('admin.orders.payment', $order), [
+            'expected_status' => 'Completed', 'expected_amount_paid' => 1700, 'amount_paid' => 2000,
+        ])->assertOk()->assertJsonPaths(['order.amount_paid' => 2000, 'order.discount_amount' => 0]);
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id, 'status' => 'Completed', 'payment_status' => 'Paid', 'amount_paid' => 2000,
+            'order_total' => 2000, 'discount_amount' => 0, 'completed_at' => $completedAt,
+        ]);
+        Bus::assertNotDispatched(SendOrderEmail::class);
+    }
+
+    #[TestWith(['admin.orders.status', 'Confirmed', 2001])]
+    #[TestWith(['admin.orders.status', 'Confirmed', -1])]
+    #[TestWith(['admin.orders.payment', 'Completed', 2001])]
+    public function test_invalid_final_receipts_return_422_without_changing_the_order(
+        string $route,
+        string $status,
+        int $received,
+    ): void {
+        $order = Order::factory()->create([
+            'status' => $status, 'payment_status' => 'Paid', 'amount_paid' => 2000,
+        ]);
+        $payload = ['amount_paid' => $received];
+        if ($route === 'admin.orders.status') {
+            $payload['status'] = 'Completed';
+        }
+
+        $this->patchJson(route($route, $order), $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('amount_paid');
+
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => $status, 'amount_paid' => 2000]);
+        $this->assertDatabaseMissing('order_audits', ['order_id' => $order->id]);
+    }
+
+    #[TestWith(['admin.orders.status', 'Confirmed', ['status' => 'Completed', 'expected_amount_paid' => 0]])]
+    #[TestWith(['admin.orders.status', 'Confirmed', ['status' => 'Completed', 'expected_order_total' => 2400]])]
+    #[TestWith(['admin.orders.payment', 'Completed', ['expected_status' => 'Confirmed']])]
+    #[TestWith(['admin.orders.payment', 'Completed', ['expected_amount_paid' => 2000]])]
+    #[TestWith(['admin.orders.payment', 'Completed', ['expected_order_total' => 2400]])]
+    public function test_stale_payment_information_returns_409_and_preserves_the_current_receipt(
+        string $route,
+        string $status,
+        array $changes,
+    ): void {
+        $completed = $status === 'Completed';
+        $order = Order::factory()->create([
+            'status' => $status, 'amount_paid' => 1500,
+            'discount_amount' => $completed ? 500 : 0, 'payment_status' => $completed ? 'Paid' : 'Deposit received',
+        ]);
+
+        $this->patchJson(route($route, $order), ['amount_paid' => 1800, ...$changes])->assertConflict();
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id, 'status' => $status, 'amount_paid' => 1500, 'discount_amount' => $completed ? 500 : 0,
+        ]);
+        $this->assertDatabaseMissing('order_audits', ['order_id' => $order->id]);
+    }
+
+    public function test_reopening_a_discounted_order_restores_the_balance_and_preserves_the_receipt(): void
+    {
+        $order = Order::factory()->create([
+            'status' => 'Completed', 'payment_status' => 'Paid', 'amount_paid' => 1800, 'discount_amount' => 200,
+            'completed_at' => now(),
+        ]);
+
+        $this->patchJson(route('admin.orders.status', $order), ['status' => 'Confirmed'])
+            ->assertOk()->assertJsonPaths([
+                'order.status' => 'Confirmed', 'order.payment' => 'Deposit received', 'order.amount_paid' => 1800,
+                'order.discount_amount' => 0, 'order.remaining_balance' => 200,
+            ]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Confirmed', 'amount_paid' => 1800, 'discount_amount' => 0]);
+    }
+
     public function test_admin_can_record_a_down_payment_and_see_the_remaining_balance(): void
     {
         $order = Order::factory()->create([
@@ -761,10 +893,9 @@ class AdminOrderPageTest extends TestCase
         ]);
     }
 
-    #[TestWith(['Completed', 'Paid', 2000])]
     #[TestWith(['Cancelled', 'Deposit received', 500])]
     #[TestWith(['Declined', 'Deposit received', 300])]
-    public function test_closed_order_payments_cannot_be_changed(string $status, string $paymentStatus, int $paid): void
+    public function test_cancelled_and_declined_order_payments_cannot_be_changed(string $status, string $paymentStatus, int $paid): void
     {
         $order = Order::factory()->create([
             'status' => $status,
@@ -1028,7 +1159,7 @@ class AdminOrderPageTest extends TestCase
             })
             ->assertSee('id="overview-total-revenue">₱9,850</strong>', false)
             ->assertSee('id="report-total-revenue">₱9,850</strong>', false)
-            ->assertSee('Total collected includes recorded deposits and full payments')
+            ->assertSee('Amount collected includes deposits and final payments after discounts')
             ->assertSee('Collections by booking month');
     }
 
@@ -1120,8 +1251,9 @@ class AdminOrderPageTest extends TestCase
             'reference' => 'TB-EXPORT-COMPLETED',
             'customer_name' => 'Export Match',
             'status' => 'Completed',
-            'payment_status' => 'Unpaid',
-            'amount_paid' => 0,
+            'payment_status' => 'Paid',
+            'amount_paid' => 2700,
+            'discount_amount' => 250,
             'order_total' => 2950,
             'notes' => null,
         ]);
@@ -1140,7 +1272,9 @@ class AdminOrderPageTest extends TestCase
         $row = array_combine($header, $values);
         $this->assertSame('TB-EXPORT-COMPLETED', $row['Order ID']);
         $this->assertSame('Paid', $row['Payment Status']);
-        $this->assertSame('2950', $row['Amount Paid']);
+        $this->assertSame('2950', $row['Total']);
+        $this->assertSame('2700', $row['Amount Paid']);
+        $this->assertSame('250', $row['Discount']);
         $this->assertSame('0', $row['Remaining Balance']);
     }
 
@@ -1287,6 +1421,7 @@ class AdminOrderPageTest extends TestCase
         Order::factory()->create([
             'customer_name' => 'ANA SANTOS', 'contact_number' => '+639171234567',
             'status' => 'Completed', 'payment_status' => 'Paid', 'order_total' => 2950,
+            'amount_paid' => 2550, 'discount_amount' => 400,
         ]);
         Order::factory()->create([
             'customer_name' => 'Ana Santos', 'contact_number' => '+639171234567',
@@ -1297,7 +1432,7 @@ class AdminOrderPageTest extends TestCase
             ->assertOk()
             ->assertJsonPath('customers.0.orders', 3)
             ->assertJsonPath('customers.0.completed_orders', 2)
-            ->assertJsonPath('customers.0.lifetime_value', 4950);
+            ->assertJsonPath('customers.0.lifetime_value', 4550);
     }
 
     public function test_customer_pages_are_bounded_and_searchable(): void

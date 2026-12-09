@@ -312,6 +312,7 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 .payment-summary .balance strong { font-size: 17px; }
 #payment-form { margin-top: 14px; display: grid; gap: 8px; }
 #payment-form label { color: #57463f; font-size: 10px; font-weight: 800; }
+#payment-form small, #completion-payment-form small { color: var(--muted); font-size: 12px; line-height: 1.4; }
 #payment-form .primary-button { margin-top: 4px; width: 100%; }
 .currency-input { display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: white; }
 .currency-input:focus-within { border-color: #c88a6e; box-shadow: 0 0 0 3px rgba(213,100,40,.1); }
@@ -325,6 +326,11 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 #order-status-actions .secondary-button:hover:enabled { background: #fff3f0; border-color: var(--red); }
 #order-status-actions button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #order-status-actions button:disabled { cursor: wait; opacity: .55; }
+#completion-payment-form { grid-column: 1 / -1; display: grid; gap: 6px; }
+#completion-payment-form label { font-size: 13px; font-weight: 700; }
+.completion-amount { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
+.completion-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+.completion-buttons .primary-button { flex: 1; }
 .order-edit-zone { padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); background: #fffdfb; }
 .order-edit-zone > div { min-width: 0; }
 .order-edit-zone strong, .order-edit-zone span { display: block; }

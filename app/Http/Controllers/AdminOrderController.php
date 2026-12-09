@@ -110,6 +110,7 @@ class AdminOrderController extends Controller
                 'Remaining Balance',
                 'Status',
                 'Note',
+                'Discount',
             ]);
 
             foreach ($this->ordersListQuery($filters)->cursor() as $order) {
@@ -130,6 +131,7 @@ class AdminOrderController extends Controller
                     $payload['remaining_balance'],
                     $payload['status'],
                     $payload['note'],
+                    $payload['discount_amount'],
                 ]);
             }
 
@@ -323,15 +325,20 @@ class AdminOrderController extends Controller
         [$order, $previousStatus] = DB::transaction(function () use ($order, $status, $request, $auditLogger): array {
             $order = Order::query()->lockForUpdate()->findOrFail($order->getKey());
             $previousStatus = $order->status;
-            $expectedStatus = $request->validated('expected_status');
-            abort_if($expectedStatus !== null && $previousStatus !== $expectedStatus, 409, 'This order’s status has already changed. Check its current status before continuing.');
+            $this->checkOrderSnapshot($order, $request->validated());
 
-            $beforeValues = $order->only(['status', 'payment_status', 'amount_paid', 'completed_at']);
+            $beforeValues = $order->only(['status', 'payment_status', 'amount_paid', 'discount_amount', 'completed_at']);
             $updates = ['status' => $status];
             if ($status === 'Completed') {
-                $updates['payment_status'] = 'Paid';
-                $updates['amount_paid'] = $order->order_total;
+                $amountPaid = $request->validated('amount_paid');
+                if ($previousStatus === 'Completed') {
+                    abort_if($amountPaid !== null && (int) $amountPaid !== $order->amountReceived(), 409, 'This order is already completed. Use Payment received to correct its payment.');
+                    $amountPaid = $order->amountReceived();
+                }
+                $updates += $this->paymentValues($status, $order->order_total, (int) ($amountPaid ?? $order->order_total));
                 $updates['completed_at'] = $order->completed_at ?? now();
+            } elseif ($previousStatus === 'Completed') {
+                $updates += $this->paymentValues($status, $order->order_total, $order->amountReceived());
             }
 
             $order->update($updates);
@@ -443,11 +450,7 @@ class AdminOrderController extends Controller
                         'package_subtotal' => array_sum(array_column(array_column($items, 'package'), 'price')),
                         'spicy_subtotal' => array_sum(array_column($items, 'spicy_upgrade')),
                         'order_total' => $total,
-                        'payment_status' => match (true) {
-                            $order->amount_paid === 0 => 'Unpaid',
-                            $order->amount_paid >= $total => 'Paid',
-                            default => 'Deposit received',
-                        },
+                        ...$this->paymentValues($order->status, $total, $order->amountReceived()),
                     ]);
                 }
             }
@@ -478,34 +481,15 @@ class AdminOrderController extends Controller
         $amountPaid = (int) $request->validated('amount_paid');
         $order = DB::transaction(function () use ($order, $amountPaid, $auditLogger, $request): Order {
             $order = Order::query()->lockForUpdate()->findOrFail($order->getKey());
+            $this->checkOrderSnapshot($order, $request->validated());
             if (in_array($order->status, ['Cancelled', 'Declined'], true)) {
                 throw ValidationException::withMessages([
                     'amount_paid' => 'Payment received is read-only for cancelled and declined orders.',
                 ]);
             }
 
-            $orderTotal = (int) $order->order_total;
-            $errors = [];
-            if ($amountPaid > $orderTotal) {
-                $errors[] = 'The amount received cannot be more than the order total.';
-            }
-            if ($order->status === 'Completed' && $amountPaid !== $orderTotal) {
-                $errors[] = 'Completed orders must remain fully paid.';
-            }
-            if ($errors !== []) {
-                throw ValidationException::withMessages(['amount_paid' => $errors]);
-            }
-
-            $beforeValues = $order->only(['amount_paid', 'payment_status']);
-            $order->update([
-                'amount_paid' => $amountPaid,
-                'payment_status' => match (true) {
-                    $order->status === 'Completed' => 'Paid',
-                    $amountPaid === 0 => 'Unpaid',
-                    $amountPaid === $orderTotal => 'Paid',
-                    default => 'Deposit received',
-                },
-            ]);
+            $beforeValues = $order->only(['amount_paid', 'discount_amount', 'payment_status']);
+            $order->update($this->paymentValues($order->status, $order->order_total, $amountPaid));
             $afterValues = $order->only(array_keys($beforeValues));
             if ($beforeValues !== $afterValues) {
                 $auditLogger->record($order, 'payment_updated', $beforeValues, $afterValues, $request);
@@ -515,9 +499,39 @@ class AdminOrderController extends Controller
         });
 
         return response()->json([
-            'message' => $amountPaid > 0 ? 'Payment amount saved.' : 'Payment amount cleared.',
+            'message' => $amountPaid === 0 && $order->status !== 'Completed' ? 'Payment amount cleared.' : 'Payment amount saved.',
             'order' => $this->dashboardPayload($order),
         ]);
+    }
+
+    /** @param array<string, mixed> $data */
+    private function checkOrderSnapshot(Order $order, array $data): void
+    {
+        abort_if(isset($data['expected_status']) && $data['expected_status'] !== $order->status,
+            409, 'This order’s status has already changed. Check its current status before continuing.');
+
+        $amountChanged = isset($data['expected_amount_paid']) && (int) $data['expected_amount_paid'] !== $order->amountReceived();
+        $totalChanged = isset($data['expected_order_total']) && (int) $data['expected_order_total'] !== (int) $order->order_total;
+        abort_if($amountChanged || $totalChanged, 409, 'This order’s payment or price has changed. Review the latest amounts and try again.');
+    }
+
+    /** @return array{amount_paid: int, discount_amount: int, payment_status: string} */
+    private function paymentValues(string $status, int $total, int $amountPaid): array
+    {
+        if ($amountPaid > $total) {
+            throw ValidationException::withMessages(['amount_paid' => 'The amount received cannot be more than the order total.']);
+        }
+
+        return [
+            'amount_paid' => $amountPaid,
+            'discount_amount' => $status === 'Completed' ? $total - $amountPaid : 0,
+            'payment_status' => match (true) {
+                $status === 'Completed' => 'Paid',
+                $amountPaid === 0 => 'Unpaid',
+                $amountPaid === $total => 'Paid',
+                default => 'Deposit received',
+            },
+        ];
     }
 
     public function destroy(Request $request, Order $order, OrderAuditLogger $auditLogger): JsonResponse
@@ -573,7 +587,7 @@ class AdminOrderController extends Controller
             ? 'Delivery · '.$order->delivery_location
             : 'Pickup · '.config('store.pickup_location');
         $completed = $order->status === 'Completed';
-        $amountPaid = $completed ? $order->order_total : $order->amount_paid;
+        $amountPaid = $order->amountReceived();
 
         return [
             'database_id' => $order->getKey(),
@@ -592,7 +606,8 @@ class AdminOrderController extends Controller
             'payment_method' => $order->payment_method,
             'total' => $order->order_total,
             'amount_paid' => $amountPaid,
-            'remaining_balance' => max(0, $order->order_total - $amountPaid),
+            'discount_amount' => $completed ? (int) $order->discount_amount : 0,
+            'remaining_balance' => $completed ? 0 : max(0, $order->order_total - $amountPaid),
             'status' => $order->status,
             'created' => 'Added '.$order->submitted_at->diffForHumans(),
             'note' => $order->notes ?: 'No customer note.',
@@ -685,14 +700,14 @@ class AdminOrderController extends Controller
         [$todayDate, $weekEndExclusive] = $this->nextSevenDaysRange($today);
 
         $collections = Order::query()
-            ->select(['status', 'submitted_at', 'preferred_date', 'order_total'])
-            ->selectRaw('CASE WHEN status = ? THEN order_total ELSE amount_paid END as amount_received', ['Completed']);
+            ->select(['status', 'submitted_at', 'preferred_date'])
+            ->selectRaw('CASE WHEN status = ? THEN order_total - discount_amount ELSE amount_paid END as amount_received', ['Completed']);
 
         $summary = DB::query()->fromSub($collections, 'collections')
             ->selectRaw('COUNT(*) as total_orders')
             ->selectRaw('COALESCE(SUM(amount_received), 0) as total_revenue')
             ->selectRaw(
-                'COALESCE(AVG(CASE WHEN status = ? THEN order_total END), 0) as average_order',
+                'COALESCE(AVG(CASE WHEN status = ? THEN amount_received END), 0) as average_order',
                 ['Completed'],
             )
             ->selectRaw(
