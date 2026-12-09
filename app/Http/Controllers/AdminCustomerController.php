@@ -46,12 +46,12 @@ class AdminCustomerController extends Controller
                 ->select(['customer_name', 'contact_number'])
                 ->selectRaw('COUNT(*) as orders_count')
                 ->selectRaw(
-                    'SUM(CASE WHEN status = ? AND payment_status = ? THEN 1 ELSE 0 END) as completed_orders',
-                    ['Completed', 'Paid'],
+                    'SUM(CASE WHEN status = ? AND payment_status IN (?, ?) THEN 1 ELSE 0 END) as completed_orders',
+                    ['Completed', 'Paid', Order::BALANCE_DUE],
                 )
                 ->selectRaw(
-                    'COALESCE(SUM(CASE WHEN status = ? AND payment_status = ? THEN order_total - discount_amount ELSE 0 END), 0) as lifetime_value',
-                    ['Completed', 'Paid'],
+                    'COALESCE(SUM(CASE WHEN status <> ? THEN 0 WHEN payment_status = ? THEN amount_paid WHEN payment_status = ? THEN order_total - discount_amount ELSE 0 END), 0) as lifetime_value',
+                    ['Completed', Order::BALANCE_DUE, 'Paid'],
                 )
                 ->groupBy('customer_name', 'contact_number')
                 ->get()

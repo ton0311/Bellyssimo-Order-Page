@@ -26,8 +26,10 @@ class UpdateOrderStatusRequest extends FormRequest
         return [
             'expected_status' => ['sometimes', 'required', Rule::in(['Pending confirmation', 'Confirmed'])],
             'expected_amount_paid' => ['sometimes', 'required', 'integer', 'min:0'],
+            'expected_discount_amount' => ['sometimes', 'required', 'integer', 'min:0'],
             'expected_order_total' => ['sometimes', 'required', 'integer', 'min:0'],
             'amount_paid' => ['sometimes', 'required', 'prohibited_unless:status,Completed', 'integer', 'min:0'],
+            'balance_action' => ['sometimes', 'required', 'prohibited_unless:status,Completed', Rule::in(['keep_due', 'discount'])],
             'status' => ['required', 'string', Rule::in([
                 'Pending confirmation',
                 'Confirmed',

@@ -12,6 +12,11 @@
         @endif
     </span>
     <span class="status-badge" data-status="{{ $order['status'] }}">{{ $order['status'] }}</span>
-    <span class="agenda-total">₱{{ number_format($item ? $item['line_total'] : $order['total']) }}</span>
+    <span class="agenda-total">
+        ₱{{ number_format($item ? $item['line_total'] : $order['total']) }}
+        @if (! $item && $order['status'] === 'Completed' && $order['remaining_balance'] > 0)
+            <small>₱{{ number_format($order['remaining_balance']) }} due</small>
+        @endif
+    </span>
     <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span>
 </button>

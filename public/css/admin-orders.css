@@ -239,6 +239,7 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 .customer-cell span, .schedule-cell span { display: block; margin-block-start: 3px; color: var(--muted); font-size: 12px; }
 .amount { white-space: nowrap; font-weight: 800; }
 #orders-body .amount { color: var(--muted); font-size: 13px; font-weight: 650; }
+#orders-body .amount small { display: block; margin-top: 3px; color: var(--wine); }
 #orders-body .status-badge { font-size: 11px; }
 .row-open { width: 30px; height: 30px; border: 0; border-radius: 8px; display: grid; place-items: center; color: #99877f; background: transparent; }
 .row-open:hover { color: var(--wine); background: var(--surface-warm); }
@@ -302,18 +303,43 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 #rider-draft:focus { border-color: #c88a6e; box-shadow: 0 0 0 3px rgba(213,100,40,.1); }
 .rider-draft-panel .primary-button { width: 100%; margin-top: 9px; min-height: 40px; font-size: 11px; }
 .payment-panel { padding: 14px 18px 18px; border-top: 1px solid var(--line); }
-.payment-panel h3 { margin: 0; color: var(--ink); font-size: 13px; }
-.payment-summary { overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #fbf8f5; }
+.payment-panel h3 { margin: 0 0 10px; color: var(--ink); font-size: 15px; }
+.payment-summary { margin: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 13px; background: #fbf8f5; }
 .payment-summary > div { padding: 11px 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .payment-summary > div + div { border-top: 1px solid var(--line); }
-.payment-summary span { color: var(--muted); font-size: 10px; font-weight: 700; }
-.payment-summary strong { font-size: 13px; }
+.payment-summary dt { color: var(--muted); font-size: 12px; }
+.payment-summary dd { margin: 0; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .payment-summary .balance { color: var(--wine); background: #fff2e9; }
-.payment-summary .balance strong { font-size: 17px; }
-#payment-form { margin-top: 14px; display: grid; gap: 8px; }
-#payment-form label { color: #57463f; font-size: 10px; font-weight: 800; }
-#payment-form small, #completion-payment-form small { color: var(--muted); font-size: 12px; line-height: 1.4; }
-#payment-form .primary-button { margin-top: 4px; width: 100%; }
+.payment-summary .balance dt { color: var(--wine); font-weight: 700; }
+.payment-summary .balance dd { font-size: 17px; }
+.payment-actions { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 7px; }
+.payment-panel button { min-height: 40px; }
+.payment-panel button:disabled { opacity: .55; cursor: default; }
+#payment-form { margin-top: 12px; padding: 13px; display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 12px; }
+#payment-form h4 { margin: 0; font-size: 14px; }
+#payment-form label { color: #57463f; font-size: 12px; font-weight: 700; }
+#payment-form small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+.payment-amount-entry { display: flex; flex-wrap: wrap; gap: 6px; }
+.payment-amount-entry .currency-input { flex: 1 1 7rem; min-width: 0; }
+.payment-entry-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); gap: 8px; }
+.payment-entry-details label { display: grid; gap: 4px; }
+.payment-entry-details :is(select, input), #payment-edit-target { width: 100%; min-width: 0; min-height: 40px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: white; color: var(--ink); font: inherit; }
+#payment-edit-choice { display: grid; min-width: 0; gap: 4px; }
+.payment-preview { color: var(--wine); font-size: 13px; }
+#payment-form .payment-actions { margin-top: 2px; }
+#payment-entry-feedback { margin: 6px 0; font-size: 12px; }
+#payment-entry-feedback:empty, .payment-preview:empty { display: none; }
+.manual-order-error { margin: 0; padding: 0 20px 10px; color: var(--red); font-size: 13px; }
+.manual-order-error:empty { display: none; }
+.payment-history { margin-top: 12px; border-top: 1px solid var(--line); }
+.payment-history summary { padding-block: 10px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.payment-history ol { padding: 0; margin: 0 0 8px; list-style: none; }
+.payment-history li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+.payment-history small { display: block; margin-top: 3px; color: var(--muted); }
+.payment-history .receipt-changes summary { padding-block: 5px; font-size: 12px; }
+.payment-history li > div { min-width: 0; overflow-wrap: anywhere; }
+.payment-history li > b { white-space: nowrap; }
+.receipt-changes p { margin: 4px 0 8px; }
 .currency-input { display: flex; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: white; }
 .currency-input:focus-within { border-color: #c88a6e; box-shadow: 0 0 0 3px rgba(213,100,40,.1); }
 .currency-input b { padding: 0 12px; display: flex; align-items: center; border-right: 1px solid var(--line); color: var(--wine); background: var(--surface-warm); font-size: 13px; }
@@ -326,11 +352,6 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 #order-status-actions .secondary-button:hover:enabled { background: #fff3f0; border-color: var(--red); }
 #order-status-actions button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #order-status-actions button:disabled { cursor: wait; opacity: .55; }
-#completion-payment-form { grid-column: 1 / -1; display: grid; gap: 6px; }
-#completion-payment-form label { font-size: 13px; font-weight: 700; }
-.completion-amount { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font: inherit; }
-.completion-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
-.completion-buttons .primary-button { flex: 1; }
 .order-edit-zone { padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); background: #fffdfb; }
 .order-edit-zone > div { min-width: 0; }
 .order-edit-zone strong, .order-edit-zone span { display: block; }

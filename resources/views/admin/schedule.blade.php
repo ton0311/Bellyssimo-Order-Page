@@ -243,12 +243,12 @@
                 <div class="schedule-customer"><span id="schedule-avatar"></span><div><strong id="schedule-customer"></strong><a id="schedule-phone"></a></div></div>
                 <div class="schedule-detail-grid">
                     <div><span class="material-symbols-rounded">local_shipping</span><small>Fulfillment</small><strong id="schedule-fulfillment"></strong></div>
-                    <div><span class="material-symbols-rounded">payments</span><small>Total, method and status</small><strong id="schedule-payment"></strong></div>
+                    <div><span class="material-symbols-rounded">payments</span><small>Payment summary</small><strong id="schedule-payment"></strong></div>
                     <div><span class="material-symbols-rounded">pending_actions</span><small>Current status</small><strong id="schedule-status"></strong></div>
                 </div>
                 <div class="schedule-note"><small>Customer note</small><p id="schedule-note"></p></div>
             </div>
-            <div class="dialog-actions"><a class="secondary-button" id="schedule-call" href=""><span class="material-symbols-rounded">call</span>Call customer</a><a class="primary-button" href="{{ route('admin.dashboard') }}#orders"><span class="material-symbols-rounded">receipt_long</span>Open orders</a></div>
+            <div class="dialog-actions"><a class="secondary-button" id="schedule-call" href=""><span class="material-symbols-rounded">call</span>Call customer</a><a class="primary-button" id="schedule-open-order" href="{{ route('admin.dashboard') }}#orders"><span class="material-symbols-rounded">receipt_long</span><span id="schedule-open-label">Open orders</span></a></div>
         </div>
     </dialog>
     <template id="schedule-item-template">

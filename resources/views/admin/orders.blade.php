@@ -135,6 +135,7 @@
                         <div class="card-title"><div><p class="eyebrow">Attention queue</p><h2>Owner actions</h2></div><span class="material-symbols-rounded card-icon">notification_important</span></div>
                         <a href="#orders" data-section-link="orders"><span class="material-symbols-rounded">pending_actions</span><div><strong id="attention-pending">{{ $dashboard['pending'] }} pending requests</strong><small>Confirm or decline newly submitted orders.</small></div></a>
                         <a href="#orders" data-section-link="orders"><span class="material-symbols-rounded">history</span><div><strong id="attention-overdue">{{ $dashboard['overdue_pending'] }} overdue requests</strong><small>Pending orders whose preferred date has passed.</small></div></a>
+                        <a href="#orders/completed-with-balance"><span class="material-symbols-rounded" aria-hidden="true">payments</span><div><strong id="attention-balance">{{ $dashboard['completed_with_balance'] }} completed with a balance</strong><small id="attention-balance-total">₱{{ number_format($dashboard['completed_balance_due']) }} left to collect</small></div></a>
                         <a href="#inventory" data-section-link="inventory"><span class="material-symbols-rounded">inventory</span><div><strong id="attention-low-stock">{{ $dashboard['low_stock_count'] }} low-stock items</strong><small>Restock items at or below their alert level.</small></div></a>
                     </article>
                 </div>
@@ -236,6 +237,7 @@
                         </div>
 
                         <x-order-status-actions />
+                        <x-order-payment-panel />
 
                         <div class="customer-summary">
                             <span class="customer-avatar" id="customer-avatar"></span>
@@ -259,20 +261,6 @@
                             <button class="primary-button" id="copy-rider-draft" type="button"><span class="material-symbols-rounded">content_copy</span>Copy rider details</button>
                         </div>
 
-                        <section class="payment-panel" id="order-payment-received" aria-labelledby="payment-received-heading" hidden>
-                            <div class="payment-summary">
-                                <div><h3 id="payment-received-heading">Payment received</h3><strong id="payment-amount-paid"></strong></div>
-                                <div class="balance" id="payment-balance-row" hidden><span>Remaining balance</span><strong id="payment-balance"></strong></div>
-                                <div id="payment-discount-row" hidden><span>Discount</span><strong id="payment-discount"></strong></div>
-                            </div>
-                            <form id="payment-form" aria-labelledby="payment-received-heading" hidden>
-                                <label for="amount-paid-input" id="amount-paid-label">Total received so far (₱)</label>
-                                <span class="currency-input"><b aria-hidden="true">₱</b><input id="amount-paid-input" name="amount_paid" type="number" min="0" step="1" inputmode="numeric" required></span>
-                                <small id="completed-payment-help" hidden>Include any deposit. A lower total records a discount and keeps the order settled.</small>
-                                <button class="primary-button" type="submit">Save payment</button>
-                            </form>
-                        </section>
-
                         <div class="order-edit-zone">
                             <div><strong>Booking details</strong><span>Change items, customer details, schedule, fulfillment, payment method, or notes.</span></div>
                             <button class="secondary-button" id="edit-order" type="button"><span class="material-symbols-rounded">edit</span>Edit order</button>
@@ -293,7 +281,7 @@
                 </div>
                 <div class="data-panel">
                     <div class="panel-heading">
-                        <div><h2>Customer records</h2><p>Name, contact details, order history, and completed revenue.</p></div>
+                        <div><h2>Customer records</h2><p>Name, contact details, order history, and payments collected on completed orders.</p></div>
                         <label class="search-box compact-search"><span class="material-symbols-rounded">search</span><input id="customer-search" type="search" placeholder="Search customers" autocomplete="off"></label>
                     </div>
                     <div class="table-wrap customer-table">
@@ -407,10 +395,11 @@
                 <label>Flavor<select name="flavor"><option value="Regular">Regular</option><option value="Spicy">Spicy (+₱50)</option></select></label>
                 <label>Fulfillment<select name="fulfillment" id="manual-fulfillment"><option value="Pickup">Pickup at {{ config('store.pickup_location') }}</option><option value="Delivery">Delivery — fee to confirm</option></select></label>
                 <label>Payment method<select name="payment_method"><option>Cash</option><option>GCash</option></select></label>
-                <label>Payment status<select name="payment"><option>Unpaid</option><option>Deposit received</option><option>Paid</option></select></label>
+                <label>Down payment (₱) <span>(optional)</span><input name="down_payment" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>
                 <label class="full" id="manual-delivery-location" hidden>Delivery location<input name="delivery_location" placeholder="Barangay, landmark, or full address"></label>
                 <label class="full">Customer note<textarea name="note" rows="3" placeholder="Optional preparation or hand-off notes"></textarea></label>
             </div>
+            <p class="manual-order-error" id="manual-order-error" role="alert"></p>
             <div class="dialog-actions"><button class="secondary-button" type="button" id="cancel-dialog">Cancel</button><button class="primary-button" type="submit">Add order</button></div>
         </form>
     </dialog>
@@ -426,14 +415,14 @@
                     <div class="edit-items-heading"><strong>Order items</strong><button class="secondary-button" id="add-edit-item" type="button"><span class="material-symbols-rounded">add</span>Add belly</button></div>
                     <div id="edit-order-items"></div>
                     <div class="edit-order-total"><span id="edit-belly-count"></span><strong id="edit-order-total"></strong></div>
-                    <p class="form-note">Spicy adds ₱50 per belly. The amount already paid stays the same; the balance updates with the new total.</p>
+                    <p class="form-note" id="edit-order-balance" aria-live="polite"></p>
                 </section>
                 <label class="full">Customer name<input name="customer" required maxlength="100"></label>
                 <label>Contact number<span class="admin-phone-field"><b>+63</b><input name="phone" required inputmode="numeric" pattern="9[0-9]{9}" maxlength="10"></span></label>
                 <label>Email address <span>(optional)</span><input name="email" type="email" maxlength="254"></label>
                 <label>Schedule<input name="schedule" required type="datetime-local"></label>
                 <label>Fulfillment<select name="fulfillment" id="edit-fulfillment"><option value="Pickup">Pickup at {{ config('store.pickup_location') }}</option><option value="Delivery">Delivery — fee to confirm</option></select></label>
-                <label>Payment method<select name="payment_method"><option>Cash</option><option>GCash</option></select></label>
+                <label>Preferred payment method<select name="payment_method"><option>Cash</option><option>GCash</option></select></label>
                 <label class="full" id="edit-delivery-location" hidden>Delivery location<input name="delivery_location" maxlength="300" placeholder="Barangay, landmark, or full address"></label>
                 <label class="full">Customer note<textarea name="note" rows="3" maxlength="300" placeholder="Optional preparation or hand-off notes"></textarea></label>
             </div>
@@ -512,6 +501,7 @@
         };
     </script>
     <script src="{{ asset('js/admin-order-status.js') }}?v={{ filemtime(public_path('js/admin-order-status.js')) }}"></script>
+    <script src="{{ asset('js/admin-payments.js') }}?v={{ filemtime(public_path('js/admin-payments.js')) }}"></script>
     <script src="{{ asset('js/admin-orders.js') }}?v={{ filemtime(public_path('js/admin-orders.js')) }}"></script>
 </body>
 </html>

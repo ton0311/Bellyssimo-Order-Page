@@ -132,6 +132,7 @@
 .agenda-customer strong { font-size: 12px; }
 .agenda-customer small { margin-top: 4px; color: var(--muted); font-size: 10px; }
 .agenda-total { color: var(--wine); font: 800 12px "Manrope", sans-serif; text-align: right; }
+.agenda-total small { display: block; margin-top: 3px; }
 .agenda-order > .material-symbols-rounded { color: #a9958c; font-size: 19px; }
 .agenda-empty { padding: 45px 20px; text-align: center; }
 .agenda-empty > span { color: #c2aaa0; font-size: 38px; }

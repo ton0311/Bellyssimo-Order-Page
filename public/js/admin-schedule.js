@@ -30,7 +30,8 @@ document.addEventListener('DOMContentLoaded', () => {
         statusUrlTemplate: config.statusUrlTemplate,
         getOrder: () => selectedOrder,
         onSaved({ order }) {
-            const status = order.status === 'Completed' ? `Completed · ${money.format(order.amount_paid)} received` : order.status;
+            const due = order.remaining_balance > 0 ? ` · ${money.format(order.remaining_balance)} due` : '';
+            const status = order.status === 'Completed' ? `Completed · ${money.format(order.amount_paid)} received${due}` : order.status;
             refreshSchedule(`Order #${order.id} · ${status}`);
         },
         onError(error, order) {
@@ -90,10 +91,12 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelector('#schedule-date').textContent = dateFormat.format(scheduledDate);
         document.querySelector('#schedule-time').textContent = timeFormat.format(scheduledDate);
         document.querySelector('#schedule-fulfillment').textContent = order.fulfillment;
-        const paymentDetails = order.status === 'Completed'
-            ? `${money.format(order.amount_paid)} received${order.discount_amount > 0 ? ` · ${money.format(order.discount_amount)} discount` : ''}`
-            : order.payment;
-        document.querySelector('#schedule-payment').textContent = `${money.format(order.total)} · ${order.payment_method} · ${paymentDetails}`;
+        const balance = order.remaining_balance > 0 ? ` · ${money.format(order.remaining_balance)} due` : '';
+        const discount = order.discount_amount > 0 ? ` · ${money.format(order.discount_amount)} discount` : '';
+        const paymentDetails = `${window.orderPaymentLabel(order)} · ${money.format(order.amount_paid)} received${balance}${discount}`;
+        document.querySelector('#schedule-payment').textContent = `${money.format(order.total)} · ${paymentDetails} · Preferred method: ${order.payment_method}`;
+        document.querySelector('#schedule-open-order').hash = `orders/payment/${encodeURIComponent(order.id)}`;
+        document.querySelector('#schedule-open-label').textContent = 'Update payment';
         document.querySelector('#schedule-status').textContent = order.status;
         document.querySelector('#schedule-note').textContent = order.note;
         document.querySelector('#schedule-item-count').textContent = `(${order.items.length})`;

@@ -52,8 +52,10 @@ class AdminOrderPageTest extends TestCase
             ->assertSee('Completed')
             ->assertSee('Cancelled')
             ->assertSee('Delete order')
-            ->assertSee('Payment received')
-            ->assertSee('Total received so far')
+            ->assertSee('Payment summary')
+            ->assertSee('Record payment')
+            ->assertSee('Edit payment')
+            ->assertSee('Payment history')
             ->assertSee('id="order-payment-received"', false)
             ->assertSee('Rider hand-off')
             ->assertSee('Copy rider details')
@@ -90,6 +92,7 @@ class AdminOrderPageTest extends TestCase
             'Completed' => 'Completed 0',
             'Declined' => 'Declined 0',
             'Cancelled' => 'Cancelled 0',
+            'Completed with balance' => 'Completed with balance 0',
         ], $filters);
     }
 
@@ -317,7 +320,7 @@ class AdminOrderPageTest extends TestCase
     #[TestWith(['Pending confirmation', 'Unpaid', 0, 'Unpaid', 0, 2000])]
     #[TestWith(['Cancelled', 'Deposit received', 500, 'Deposit received', 500, 1500])]
     #[TestWith(['Declined', 'Deposit received', 300, 'Deposit received', 300, 1700])]
-    public function test_admin_payment_details_show_completed_orders_as_fully_paid(
+    public function test_admin_payment_details_preserve_legacy_completed_receipts(
         string $status,
         string $storedPayment,
         int $storedAmount,
@@ -334,7 +337,7 @@ class AdminOrderPageTest extends TestCase
             ->assertJsonPath('orders.0.remaining_balance', $balance);
     }
 
-    #[TestWith(['admin.dashboard', 'inspector-content', ['order-schedule', 'order-items', 'order-total', 'order-status-actions', 'customer-name', 'customer-phone', 'payment-form']])]
+    #[TestWith(['admin.dashboard', 'inspector-content', ['order-schedule', 'order-items', 'order-total', 'order-status-actions', 'payment-form', 'customer-name', 'customer-phone']])]
     #[TestWith(['admin.schedule', 'schedule-dialog', ['schedule-start', 'schedule-items', 'order-status-actions', 'schedule-customer', 'schedule-phone', 'schedule-call']])]
     public function test_order_details_offer_status_actions_after_the_booking_summary_and_before_contact_details(string $route, string $containerId, array $expectedOrder): void
     {
@@ -657,12 +660,12 @@ class AdminOrderPageTest extends TestCase
             ->assertJsonPath('dashboard.month_revenue', 500);
 
         $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed'])
-            ->assertOk()->assertJsonPath('order.status', 'Completed')->assertJsonPath('order.payment', 'Paid');
+            ->assertOk()->assertJsonPath('order.status', 'Completed')->assertJsonPath('order.payment', 'Deposit received');
         $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed'])->assertOk();
 
         $this->getJson(route('admin.dashboard.summary'))->assertOk()
-            ->assertJsonPath('dashboard.total_revenue', 2000)
-            ->assertJsonPath('dashboard.month_revenue', 2000)
+            ->assertJsonPath('dashboard.total_revenue', 500)
+            ->assertJsonPath('dashboard.month_revenue', 500)
             ->assertJsonPath('dashboard.monthly.5.orders', 1);
 
         Bus::assertDispatched(SendOrderEmail::class, 1);
@@ -670,7 +673,7 @@ class AdminOrderPageTest extends TestCase
             && $job->kind === OrderEmailService::COMPLETED
             && $job->status === 'Completed'
             && str_starts_with($job->idempotencyKey, 'order-status-'.$order->reference.'-completed-'));
-        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Completed', 'payment_status' => 'Paid', 'amount_paid' => 2000]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Completed', 'amount_paid' => 500]);
     }
 
     public function test_completing_an_order_without_email_does_not_queue_a_thank_you(): void
@@ -700,7 +703,7 @@ class AdminOrderPageTest extends TestCase
         Queue::assertNotPushed(SendOrderEmail::class);
     }
 
-    public function test_completing_an_order_automatically_marks_it_paid(): void
+    public function test_completing_without_a_receipt_keeps_the_entire_balance_due(): void
     {
         $order = Order::factory()->create([
             'status' => 'Confirmed',
@@ -711,22 +714,23 @@ class AdminOrderPageTest extends TestCase
             'status' => 'Completed',
         ])->assertOk()
             ->assertJsonPath('order.status', 'Completed')
-            ->assertJsonPath('order.payment', 'Paid');
+            ->assertJsonPath('order.payment', 'Unpaid')
+            ->assertJsonPath('order.remaining_balance', 2000);
 
         $order->refresh();
 
         $this->assertSame('Completed', $order->status);
-        $this->assertSame('Paid', $order->payment_status);
-        $this->assertSame(2000, $order->amount_paid);
+        $this->assertSame(0, $order->amount_paid);
         $this->assertNotNull($order->completed_at);
     }
 
-    #[TestWith([500, 1800, 200])]
-    #[TestWith([0, 0, 2000])]
+    #[TestWith([500, 1800, 200, []])]
+    #[TestWith([0, 0, 2000, ['balance_action' => 'discount']])]
     public function test_completing_an_order_records_the_final_receipt_and_settles_the_discount(
         int $deposit,
         int $received,
         int $discount,
+        array $settlement,
     ): void {
         Bus::fake([SendOrderEmail::class]);
         $order = Order::factory()->create([
@@ -741,6 +745,7 @@ class AdminOrderPageTest extends TestCase
             'expected_status' => 'Confirmed',
             'expected_amount_paid' => $deposit,
             'amount_paid' => $received,
+            ...$settlement,
         ])->assertOk()->assertJsonPaths([
             'order.status' => 'Completed', 'order.payment' => 'Paid', 'order.total' => 2000,
             'order.amount_paid' => $received, 'order.discount_amount' => $discount, 'order.remaining_balance' => 0,
@@ -790,6 +795,87 @@ class AdminOrderPageTest extends TestCase
         Bus::assertNotDispatched(SendOrderEmail::class);
     }
 
+    #[TestWith([0, 'Unpaid', 2000])]
+    #[TestWith([500, 'Deposit received', 1500])]
+    public function test_completing_with_a_balance_preserves_collections_and_lists_the_order_for_follow_up(
+        int $received,
+        string $paymentStatus,
+        int $balance,
+    ): void {
+        $customer = Customer::factory()->create();
+        $order = Order::factory()->create([
+            'status' => 'Confirmed', 'amount_paid' => $received, 'payment_status' => $paymentStatus,
+            'customer_name' => $customer->name, 'contact_number' => $customer->contact_number,
+            'preferred_date' => now()->subDay()->toDateString(),
+        ]);
+        Order::factory()->create(['status' => 'Confirmed']);
+        Order::factory()->create(['status' => 'Completed', 'amount_paid' => 1800, 'discount_amount' => 200, 'payment_status' => 'Paid']);
+
+        $this->patchJson(route('admin.orders.status', $order), [
+            'status' => 'Completed', 'balance_action' => 'keep_due', 'amount_paid' => $received,
+            'expected_status' => 'Confirmed', 'expected_amount_paid' => $received,
+        ])->assertOk()->assertJsonPaths([
+            'order.status' => 'Completed', 'order.payment' => $paymentStatus, 'order.amount_paid' => $received,
+            'order.remaining_balance' => $balance, 'order.discount_amount' => 0,
+        ]);
+
+        $this->patchJson(route('admin.orders.status', $order), ['status' => 'Completed'])
+            ->assertOk()->assertJsonPath('order.remaining_balance', $balance);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Completed', 'amount_paid' => $received, 'discount_amount' => 0]);
+        $this->assertNotNull($order->fresh()->completed_at);
+        $this->getJson(route('admin.dashboard.summary'))->assertOk()->assertJsonPaths([
+            'dashboard.completed_with_balance' => 1, 'dashboard.completed_balance_due' => $balance,
+            'dashboard.completed' => 2, 'dashboard.average_order' => 1900, 'dashboard.total_revenue' => 1800 + $received,
+        ]);
+        $this->getJson(route('admin.customers.data'))->assertOk()->assertJsonPaths([
+            'customers.0.completed_orders' => 1, 'customers.0.lifetime_value' => $received,
+        ]);
+        $filter = ['status' => 'Completed with balance', 'date' => 'all'];
+        $this->getJson(route('admin.orders.data', $filter))->assertOk()->assertJsonCount(1, 'orders')
+            ->assertJsonPaths(['orders.0.id' => $order->reference, 'orders.0.remaining_balance' => $balance]);
+        $export = $this->get(route('admin.orders.export', $filter))->assertOk();
+        $lines = explode("\n", trim($export->streamedContent()));
+        $this->assertCount(2, $lines);
+        [$header, $values] = array_map(fn (string $line): array => str_getcsv($line, ',', '"', ''), $lines);
+        $row = array_combine($header, $values);
+        $this->assertSame($order->reference, $row['Order ID']);
+        $this->assertSame((string) $balance, $row['Remaining Balance']);
+        $this->assertSame($paymentStatus, $row['Payment Status']);
+    }
+
+    public function test_an_owner_can_correct_a_previous_completion_and_collect_the_balance_later(): void
+    {
+        Bus::fake([SendOrderEmail::class]);
+        $completedAt = now()->subWeek()->startOfMinute();
+        $order = Order::factory()->create([
+            'status' => 'Completed', 'payment_status' => 'Paid', 'amount_paid' => 2000,
+            'completed_at' => $completedAt, 'email' => 'customer@example.com',
+        ]);
+
+        $this->patchJson(route('admin.orders.payment', $order), [
+            'expected_status' => 'Completed', 'expected_amount_paid' => 2000,
+            'balance_action' => 'keep_due', 'amount_paid' => 0,
+        ])->assertOk()->assertJsonPaths([
+            'order.payment' => 'Unpaid', 'order.discount_amount' => 0, 'order.remaining_balance' => 2000,
+        ]);
+        $this->patchJson(route('admin.orders.payment', $order), ['amount_paid' => 500])
+            ->assertOk()->assertJsonPaths(['order.payment' => 'Deposit received', 'order.remaining_balance' => 1500]);
+        $this->patchJson(route('admin.orders.payment', $order), ['expected_amount_paid' => 0, 'amount_paid' => 2000])
+            ->assertConflict();
+        $this->patchJson(route('admin.orders.payment', $order), ['expected_amount_paid' => 500, 'amount_paid' => 2000])
+            ->assertOk()->assertJsonPaths(['order.status' => 'Completed', 'order.payment' => 'Paid', 'order.remaining_balance' => 0]);
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id, 'amount_paid' => 2000, 'discount_amount' => 0, 'completed_at' => $completedAt,
+        ]);
+        $this->assertSame(3, $order->audits()->where('event', 'payment_updated')->count());
+        $this->getJson(route('admin.dashboard.summary'))->assertOk()->assertJsonPaths([
+            'dashboard.completed_with_balance' => 0, 'dashboard.completed_balance_due' => 0, 'dashboard.total_revenue' => 2000,
+        ]);
+        $this->getJson(route('admin.orders.data', ['status' => 'Completed with balance']))->assertOk()->assertJsonCount(0, 'orders');
+        Bus::assertNotDispatched(SendOrderEmail::class);
+    }
+
     #[TestWith(['admin.orders.status', 'Confirmed', 2001])]
     #[TestWith(['admin.orders.status', 'Confirmed', -1])]
     #[TestWith(['admin.orders.payment', 'Completed', 2001])]
@@ -818,6 +904,7 @@ class AdminOrderPageTest extends TestCase
     #[TestWith(['admin.orders.payment', 'Completed', ['expected_status' => 'Confirmed']])]
     #[TestWith(['admin.orders.payment', 'Completed', ['expected_amount_paid' => 2000]])]
     #[TestWith(['admin.orders.payment', 'Completed', ['expected_order_total' => 2400]])]
+    #[TestWith(['admin.orders.payment', 'Completed', ['expected_discount_amount' => 0]])]
     public function test_stale_payment_information_returns_409_and_preserves_the_current_receipt(
         string $route,
         string $status,
@@ -837,7 +924,7 @@ class AdminOrderPageTest extends TestCase
         $this->assertDatabaseMissing('order_audits', ['order_id' => $order->id]);
     }
 
-    public function test_reopening_a_discounted_order_restores_the_balance_and_preserves_the_receipt(): void
+    public function test_reopening_a_discounted_order_preserves_the_receipt_and_discount(): void
     {
         $order = Order::factory()->create([
             'status' => 'Completed', 'payment_status' => 'Paid', 'amount_paid' => 1800, 'discount_amount' => 200,
@@ -846,10 +933,10 @@ class AdminOrderPageTest extends TestCase
 
         $this->patchJson(route('admin.orders.status', $order), ['status' => 'Confirmed'])
             ->assertOk()->assertJsonPaths([
-                'order.status' => 'Confirmed', 'order.payment' => 'Deposit received', 'order.amount_paid' => 1800,
-                'order.discount_amount' => 0, 'order.remaining_balance' => 200,
+                'order.status' => 'Confirmed', 'order.payment' => 'Paid', 'order.amount_paid' => 1800,
+                'order.discount_amount' => 200, 'order.remaining_balance' => 0,
             ]);
-        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Confirmed', 'amount_paid' => 1800, 'discount_amount' => 0]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Confirmed', 'amount_paid' => 1800, 'discount_amount' => 200]);
     }
 
     public function test_admin_can_record_a_down_payment_and_see_the_remaining_balance(): void

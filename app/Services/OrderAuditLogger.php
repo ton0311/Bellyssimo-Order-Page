@@ -19,6 +19,14 @@ class OrderAuditLogger
         Request $request,
         string $actorType = 'admin',
     ): OrderAudit {
+        if (in_array($event, ['payment_updated', 'status_updated'], true)) {
+            if ($afterValues['amount_paid'] !== $beforeValues['amount_paid']) {
+                $afterValues['receipt_adjustment'] = $afterValues['amount_paid'] - $beforeValues['amount_paid'];
+            }
+            if ($afterValues['discount_amount'] !== $beforeValues['discount_amount']) {
+                $afterValues['previous_discount'] = $beforeValues['discount_amount'];
+            }
+        }
         $actorIdentifier = $actorType === 'admin'
             ? $request->session()->get('admin.login')
             : null;

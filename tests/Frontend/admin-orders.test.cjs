@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
+const { webcrypto } = require('node:crypto');
 
 // Exercise the real admin scripts with controlled DOM and network boundaries.
 function adminPageHarness() {
@@ -43,7 +44,7 @@ function adminPageHarness() {
         return panel;
     });
     const filters = ['#orders-nav-filters', '#status-tabs'].flatMap((group) => {
-        const buttons = ['all', 'Pending confirmation', 'Confirmed'].map((status) => {
+        const buttons = ['all', 'Pending confirmation', 'Confirmed', 'Completed with balance'].map((status) => {
             const button = element();
             button.dataset.orderFilter = status;
             return button;
@@ -88,6 +89,7 @@ function adminPageHarness() {
             }
         },
         window: {
+            crypto: webcrypto,
             bellyssimoAdmin: config, location: new URL('https://example.test/admin/dashboard'),
             history: {
                 state: null,
@@ -126,6 +128,7 @@ function adminPageHarness() {
 function dashboardHarness(initialHash = '') {
     const { context, get, requests, statusActions, windowListeners } = adminPageHarness();
     context.window.location.hash = initialHash;
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../public/js/admin-payments.js'), 'utf8'), context);
     let source = fs.readFileSync(path.join(__dirname, '../../public/js/admin-orders.js'), 'utf8');
     const startup = /    updateSummaryDisplay\(\);\s+renderInventory\(\);\s+showSection\(\);\s+render\(\);/;
     assert.match(source, startup);
@@ -137,6 +140,7 @@ function dashboardHarness(initialHash = '') {
         const order = {
             id: 'TB-1', database_id: 1, status, customer: 'Anna', phone: '09170000001',
             schedule: '2030-01-15T15:45', fulfillment_method: 'Pickup', total: 2000, amount_paid: 0, items: [{ weight: '3 kg' }],
+            discount_amount: 0, remaining_balance: 2000, payment_method: 'Cash', payment: 'Unpaid', payment_history: [],
         };
         context.api.setOrders([order], filter);
         get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
@@ -153,7 +157,8 @@ function scheduleHarness(status) {
     const { context, get, requests, statusActions } = adminPageHarness();
     const order = {
         id: 'TB-SCHEDULE', database_id: 17, status, customer: 'Anna', phone: '09170000001',
-        schedule: '2030-01-15T15:45', fulfillment: 'Pickup', total: 2000, amount_paid: 500, items: [],
+        schedule: '2030-01-15T15:45', fulfillment: 'Pickup', total: 2000, amount_paid: 500,
+        payment_method: 'Cash', payment: 'Deposit received', remaining_balance: 1500, discount_amount: 0, items: [],
     };
     const filter = status === 'Confirmed' ? 'confirmed' : 'pending';
     const url = `https://example.test/admin/schedule?month=2030-01&status=${filter}`;
@@ -225,6 +230,7 @@ test('Overview order links replace prior filters and ordinary Orders returns to 
     const visits = [
         ['orders/pending', 'Pending confirmation', 'all'],
         ['orders/confirmed', 'Confirmed', 'all'],
+        ['orders/completed-with-balance', 'Completed with balance', 'all'],
         ['orders/pending', 'Pending confirmation', 'all'],
         ['orders', 'all', 'upcoming'],
     ];
@@ -472,91 +478,185 @@ test('order selection shows only the actions for its current status', () => {
     }
 });
 
-test('orders show payment received and completed orders allow editing the final receipt', async () => {
-    const { api, get, inspectOrder, requests } = dashboardHarness();
-    const pending = {
-        ...inspectOrder('Pending confirmation'), payment_method: 'GCash',
-        payment: 'Unpaid', amount_paid: 0, remaining_balance: 2000,
+test('payment summary shows collections, discount, and outstanding balance independently', () => {
+    const { api, get, inspectOrder } = dashboardHarness();
+    const order = {
+        ...inspectOrder('Completed'), amount_paid: 600, discount_amount: 150, remaining_balance: 1250,
+        payment: 'Deposit received', payment_history: [
+            { kind: 'payment', amount: 600, payment_method: 'GCash', paid_on: '2030-01-15' },
+            { kind: 'discount', amount: 150, payment_method: null, paid_on: '2030-01-15' },
+        ],
     };
-    const completed = {
-        ...pending, database_id: 2, id: 'TB-COMPLETED', status: 'Completed',
-        payment: 'Paid', amount_paid: 1800, remaining_balance: 0, discount_amount: 200,
-    };
-    const confirmed = {
-        ...pending, database_id: 3, id: 'TB-CONFIRMED', status: 'Confirmed',
-        payment: 'Deposit received', amount_paid: 500, remaining_balance: 1500,
-    };
-    const declined = { ...confirmed, database_id: 4, id: 'TB-DECLINED', status: 'Declined' };
-    const cancelled = { ...confirmed, database_id: 5, id: 'TB-CANCELLED', status: 'Cancelled' };
-    api.setOrders([pending, completed, confirmed, declined, cancelled], 'all');
-    const panel = get('#order-payment-received');
-    const form = get('#payment-form');
-    const input = get('#amount-paid-input');
-    const visits = [
-        [completed, false], [pending, false], [declined, true], [cancelled, true], [confirmed, false],
-    ];
-    for (const [order, readOnly] of visits) {
-        get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
-        assert.equal(panel.hidden, false, order.status);
-        assert.equal(form.hidden, readOnly, order.status);
-        assert.equal(form.querySelector('[type="submit"]').disabled, readOnly, order.status);
-        assert.equal(input.disabled, readOnly, order.status);
-        assert.equal(get('#order-payment').textContent, `GCash · ${order.payment}`);
-        assert.equal(get('#payment-amount-paid').textContent, `₱${order.amount_paid.toLocaleString('en-PH')}`);
-        assert.equal(get('#payment-discount-row').hidden, order !== completed);
-        if (order === completed) {
-            assert.equal(input.value, 1800);
-            assert.equal(get('#payment-discount').textContent, '₱200');
-            assert.equal(get('#payment-balance-row').hidden, true);
-        }
-        if (readOnly) {
-            const submission = form.listeners.submit({ preventDefault() {} });
-            assert.equal(requests.length, 0, `No payment request for ${order.status}`);
-            await submission;
-        }
-        get('#close-inspector').listeners.click();
-    }
+    api.setOrders([order], 'all');
+    get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
+    assert.equal(get('#payment-summary-total').textContent, '₱2,000');
+    assert.equal(get('#payment-amount-paid').textContent, '₱600');
+    assert.equal(get('#payment-discount').textContent, '₱150');
+    assert.equal(get('#payment-balance').textContent, '₱1,250');
+    assert.equal(get('#payment-form').hidden, true);
+    assert.match(get('#payment-history-list').innerHTML, /GCash/);
+    assert.match(get('#payment-history-list').innerHTML, /discount/i);
 });
 
-test('saving a payment replaces the cumulative amount and immediately shows the updated balance', async () => {
+test('recording an additional payment sends its own method and date, and blocks a second click', async () => {
     const { api, get, inspectOrder, requests } = dashboardHarness();
-    const order = { ...inspectOrder('Confirmed'), payment: 'Deposit received', amount_paid: 500, remaining_balance: 1500 };
+    const order = { ...inspectOrder('Completed'), amount_paid: 400, discount_amount: 100, remaining_balance: 1500 };
     api.setOrders([order], 'all');
-    get('#amount-paid-input').value = '750';
-    const submission = get('#payment-form').listeners.submit({ preventDefault() {} });
-    assert.deepEqual(JSON.parse(requests[0].options.body), {
-        amount_paid: 750, expected_status: 'Confirmed', expected_amount_paid: 500, expected_order_total: 2000,
+    get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
+    get('#record-payment').listeners.click();
+    assert.equal(get('#payment-form').hidden, false);
+    assert.equal(get('#payment-entry-amount').value, '');
+    get('#use-full-balance').listeners.click();
+    assert.equal(Number(get('#payment-entry-amount').value), 1500);
+    get('#payment-entry-amount').value = '375';
+    get('#payment-entry-method').value = 'GCash';
+    get('#payment-entry-date').value = '2026-01-12';
+    const form = get('#payment-form');
+    const submission = form.listeners.submit({ preventDefault() {} });
+    form.listeners.submit({ preventDefault() {} });
+    assert.equal(requests.length, 1);
+    const { request_id, ...payload } = JSON.parse(requests[0].options.body);
+    assert.match(request_id, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(payload, {
+        operation: 'record_payment', amount: 375, payment_method: 'GCash', paid_on: '2026-01-12',
+        expected_status: 'Completed', expected_amount_paid: 400, expected_discount_amount: 100, expected_order_total: 2000,
     });
-    const updated = { ...order, payment: 'Deposit received', amount_paid: 750, remaining_balance: 1250 };
-    requests[0].respond({ order: updated, message: 'Payment saved.' });
+    const updated = { ...order, amount_paid: 775, remaining_balance: 1125 };
+    requests[0].respond({ order: updated, message: 'Payment recorded.' });
     await settle();
-    assert.equal(get('#payment-amount-paid').textContent, '₱750');
-    assert.equal(get('#payment-balance').textContent, '₱1,250');
     requests[1].respond({ orders: [updated], pagination: pagination(1, 1, 1) });
     await settle();
     requests[2].respond({ dashboard: { monthly: [], status_counts: {} }, customer_count: 1, inventory_count: 0 });
     await submission;
+    assert.equal(get('#payment-amount-paid').textContent, '₱775');
+    assert.equal(get('#payment-balance').textContent, '₱1,125');
 });
 
-test('a completed receipt can be zero and a conflicting edit reloads the saved receipt', async () => {
-    const { api, get, inspectOrder, requests } = dashboardHarness();
-    const order = { ...inspectOrder('Completed'), amount_paid: 1800, discount_amount: 200, remaining_balance: 0 };
-    api.setOrders([order], 'all');
-    get('#amount-paid-input').value = '0';
-    const submit = get('#payment-form').listeners.submit({ preventDefault() {} });
-    assert.deepEqual(JSON.parse(requests[0].options.body), {
-        amount_paid: 0, expected_status: 'Completed', expected_amount_paid: 1800, expected_order_total: 2000,
+test('cancelled and declined orders keep their payment summary read-only', () => {
+    const { get, inspectOrder, requests } = dashboardHarness();
+    for (const status of ['Cancelled', 'Declined']) {
+        inspectOrder(status);
+        assert.equal(get('#order-payment-received').hidden, false);
+        assert.equal(get('#payment-actions').hidden, true);
+        for (const id of ['#record-payment', '#edit-payment']) {
+            get(id).listeners.click();
+            assert.equal(get('#payment-form').hidden, true);
+        }
+    }
+    assert.equal(requests.length, 0);
+});
+
+test('retrying a payment after a network failure reuses the same receipt identifier', async () => {
+    const { get, inspectOrder, requests } = dashboardHarness();
+    inspectOrder('Confirmed');
+    get('#record-payment').listeners.click();
+    get('#payment-entry-amount').value = '250';
+    const form = get('#payment-form');
+    const first = form.listeners.submit({ preventDefault() {} });
+    requests[0].respond({ message: 'Try again.' }, 503);
+    await first;
+    const retry = form.listeners.submit({ preventDefault() {} });
+    assert.equal(JSON.parse(requests[0].options.body).request_id, JSON.parse(requests[1].options.body).request_id);
+    requests[1].respond({ message: 'Try again.' }, 503);
+    await retry;
+});
+
+for (const [target, operation, field, value] of [
+    ['discount', 'set_discount', 'discount_amount', 120],
+    ['legacy', 'correct_received', 'amount_paid', 0],
+]) {
+    test(`${operation} sends only the edited amount and refreshes a stale receipt`, async () => {
+        const { api, get, inspectOrder, requests } = dashboardHarness();
+        const order = {
+            ...inspectOrder('Completed'), amount_paid: 1800, discount_amount: 200, remaining_balance: 0,
+            payment_history: [{ kind: 'opening', amount: 1800, payment_method: null, paid_on: null }],
+        };
+        api.setOrders([order], 'all');
+        get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
+        get('#edit-payment').listeners.click();
+        get('#payment-edit-target').value = target;
+        get('#payment-edit-target').listeners.change();
+        get('#payment-entry-amount').value = String(value);
+        const submission = get('#payment-form').listeners.submit({ preventDefault() {} });
+        assert.deepEqual(JSON.parse(requests[0].options.body), {
+            operation, [field]: value, expected_status: 'Completed', expected_amount_paid: 1800,
+            expected_discount_amount: 200, expected_order_total: 2000,
+        });
+        requests[0].respond({ message: 'Review the current amount.' }, 409);
+        await settle();
+        requests[1].respond({ orders: [{ ...order, amount_paid: 1750, discount_amount: 250 }], pagination: pagination(1, 1, 1) });
+        await settle();
+        requests[2].respond({ dashboard: { monthly: [], status_counts: {} }, customer_count: 1, inventory_count: 0 });
+        await submission;
+        assert.equal(get('#payment-discount').textContent, '₱250');
+        assert.match(get('#toast-message').textContent, /Review the current amount/);
     });
-    requests[0].respond({ message: 'Payment was updated. Review the current amount.' }, 409);
-    await settle();
-    const latest = { ...order, amount_paid: 1750, discount_amount: 250 };
-    requests[1].respond({ orders: [latest], pagination: pagination(1, 1, 1) });
-    await settle();
-    requests[2].respond({ dashboard: { monthly: [], status_counts: {} }, customer_count: 1, inventory_count: 0 });
-    await submit;
-    assert.equal(get('#amount-paid-input').value, 1750);
-    assert.equal(get('#payment-discount').textContent, '₱250');
-    assert.match(get('#toast-message').textContent, /Review the current amount/);
+}
+
+test('Edit payment loads the selected receipt and submits its corrected amount, method, and date', async () => {
+    const { api, get, inspectOrder, requests } = dashboardHarness();
+    const deposit = {
+        kind: 'payment', receipt_id: 10, revision: 10, amount: 300, paid_on: '2026-01-12',
+        payment_method: 'Cash', is_down_payment: true, edits: [],
+    };
+    const installment = { ...deposit, receipt_id: 12, revision: 14, amount: 500, payment_method: 'GCash', is_down_payment: false };
+    const order = {
+        ...inspectOrder('Completed'), amount_paid: 800, discount_amount: 100, remaining_balance: 1100,
+        payment_history: [deposit, installment],
+    };
+    api.setOrders([order], 'all');
+    get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
+    get('#edit-payment').listeners.click();
+    const target = get('#payment-edit-target');
+    assert.equal(target.value, 'receipt:12');
+    assert.equal(Number(get('#payment-entry-amount').value), 500);
+    target.value = 'receipt:10';
+    target.listeners.change();
+    assert.equal(Number(get('#payment-entry-amount').value), 300);
+    assert.equal(get('#payment-entry-method').value, 'Cash');
+    assert.equal(get('#payment-entry-date').value, '2026-01-12');
+    get('#payment-entry-amount').value = '0';
+    get('#payment-entry-amount').listeners.input();
+    assert.equal(get('#save-payment-entry').textContent, 'Void payment');
+    get('#payment-entry-amount').value = '375';
+    get('#payment-entry-method').value = 'GCash';
+    get('#payment-entry-date').value = '2026-01-11';
+    get('#payment-entry-amount').listeners.input();
+    assert.match(get('#payment-preview').textContent, /₱1,025/);
+    const form = get('#payment-form');
+    const submission = form.listeners.submit({ preventDefault() {} });
+    const { request_id, ...edit } = JSON.parse(requests[0].options.body);
+    assert.match(request_id, /^[0-9a-f-]{36}$/);
+    assert.deepEqual(edit, {
+        operation: 'edit_payment', receipt_id: 10, expected_revision: 10, amount: 375, paid_on: '2026-01-11',
+        payment_method: 'GCash', expected_status: 'Completed', expected_amount_paid: 800,
+        expected_order_total: 2000, expected_discount_amount: 100,
+    });
+    requests[0].respond({ message: 'Try again.' }, 503);
+    await submission;
+    const retry = form.listeners.submit({ preventDefault() {} });
+    assert.equal(JSON.parse(requests[1].options.body).request_id, request_id);
+    requests[1].respond({ message: 'Try again.' }, 503);
+    await retry;
+});
+
+test('receipt history keeps the original details alongside the edited payment', () => {
+    const { api, get, inspectOrder } = dashboardHarness();
+    const before = { amount: 540, payment_method: 'Cash', paid_on: '2026-01-11' };
+    const after = { amount: 460, payment_method: 'GCash', paid_on: '2026-01-13' };
+    const order = {
+        ...inspectOrder('Confirmed'), amount_paid: 460, remaining_balance: 1540,
+        payment_history: [{ ...after, kind: 'payment', receipt_id: 3, revision: 4, is_down_payment: true,
+            edits: [{ changed_on: '2026-01-15', before, after }] }],
+    };
+    api.setOrders([order], 'all');
+    get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
+    const history = get('#payment-history-list').innerHTML;
+    assert.match(history, /₱540/);
+    assert.match(history, /₱460/);
+    assert.match(history, /\bCash\b/);
+    assert.match(history, /GCash/);
+    assert.match(history, /<details\b/);
 });
 
 test('changing status refreshes the active filter and removes a nonmatching order', async () => {
@@ -582,22 +682,12 @@ test('changing status refreshes the active filter and removes a nonmatching orde
 test('an unsuccessful status action re-enables both choices and can be retried', async () => {
     const { api, get, inspectOrder, requests, statusActions } = dashboardHarness();
     inspectOrder('Confirmed');
-    statusActions.Completed.listeners.click();
-    assert.equal(requests.length, 0);
-    assert.equal(get('#completion-amount-paid').value, 2000);
-    get('#completion-amount-paid').value = '1500';
-    const first = get('#completion-payment-form').listeners.submit({ preventDefault() {} });
-    assert.deepEqual(JSON.parse(requests[0].options.body), {
-        status: 'Completed', expected_status: 'Confirmed', amount_paid: 1500, expected_amount_paid: 0, expected_order_total: 2000,
-    });
+    const first = statusActions.Completed.listeners.click();
+    assert.deepEqual(JSON.parse(requests[0].options.body), { status: 'Completed', expected_status: 'Confirmed' });
     requests[0].respond({ message: 'Update unavailable' }, 503);
     await first;
     await settle();
     assert.ok(get('#toast-message').textContent);
-    assert.equal(get('#completion-payment-form').hidden, false);
-    assert.equal(get('#completion-amount-paid').value, '1500');
-    get('#cancel-completion').listeners.click();
-    assert.equal(get('#completion-payment-form').hidden, true);
     assert.equal(statusActions.Completed.disabled, false);
     assert.equal(statusActions.Cancelled.disabled, false);
     assert.equal(api.state().orders[0].status, 'Confirmed');
@@ -635,14 +725,8 @@ for (const [status, target] of [
         assert.equal(get('#schedule-dialog').open, true);
         assert.equal(statusActions[target].hidden, false);
 
-        let update = statusActions[target].listeners.click();
+        const update = statusActions[target].listeners.click();
         const expected = { status: target, expected_status: status };
-        if (target === 'Completed') {
-            assert.equal(requests.length, 0);
-            assert.equal(get('#completion-amount-paid').value, 2000);
-            update = get('#completion-payment-form').listeners.submit({ preventDefault() {} });
-            Object.assign(expected, { amount_paid: 2000, expected_amount_paid: 500, expected_order_total: 2000 });
-        }
         assert.equal(requests[0].url, 'https://example.test/orders/17/status');
         assert.equal(requests[0].options.method, 'PATCH');
         assert.equal(requests[0].options.headers['X-CSRF-TOKEN'], 'csrf');
@@ -653,6 +737,32 @@ for (const [status, target] of [
         assert.deepEqual(reloads, [url]);
         assert.match(history.state.scheduleNotice, /TB-SCHEDULE/);
         assert.ok(history.state.scheduleNotice.includes(target));
+    });
+}
+
+for (const status of ['Pending confirmation', 'Confirmed', 'Completed']) {
+    test(`a scheduled ${status.toLowerCase()} booking opens its exact receipt across all dates`, async () => {
+        const schedule = scheduleHarness(status);
+        assert.match(schedule.get('#schedule-payment').textContent, /Partially paid.*₱500 received.*₱1,500 due/);
+        assert.equal(schedule.get('#schedule-open-label').textContent, 'Update payment');
+        const { get, requests, document } = dashboardHarness(schedule.get('#schedule-open-order').hash);
+        const filters = new URL(requests[0].url).searchParams;
+        assert.equal(filters.get('status') ?? 'all', 'all');
+        assert.equal(filters.get('date') ?? 'all', 'all');
+        assert.equal(filters.get('q'), 'TB-SCHEDULE');
+
+        const order = {
+            id: 'TB-SCHEDULE', database_id: 17, status, customer: 'Anna', phone: '09170000001',
+            schedule: '2030-01-15T15:45', fulfillment_method: 'Pickup', total: 2000, amount_paid: 500,
+            remaining_balance: 1500, discount_amount: 0, payment: 'Deposit received', payment_method: 'Cash', items: [],
+        };
+        requests[0].respond({ orders: [{ ...order, id: 'TB-SCHEDULE-2' }, order], pagination: pagination(1, 1, 2) });
+        await settle();
+        assert.equal(get('#inspector-id').textContent, '#TB-SCHEDULE');
+        assert.equal(document.activeElement, get('#payment-received-heading'));
+        assert.equal(get('#payment-amount-paid').textContent, '₱500');
+        assert.equal(get('#payment-balance').textContent, '₱1,500');
+        assert.match(get('#order-payment').textContent, /Partially paid/);
     });
 }
 

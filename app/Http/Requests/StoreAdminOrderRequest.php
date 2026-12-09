@@ -32,7 +32,8 @@ class StoreAdminOrderRequest extends FormRequest
             'flavor' => ['required', 'string', Rule::in(['Regular', 'Spicy'])],
             'fulfillment' => ['required', 'string', Rule::in(['Pickup', 'Delivery'])],
             'delivery_location' => ['nullable', 'required_if:fulfillment,Delivery', 'string', 'max:300'],
-            'payment' => ['required', 'string', Rule::in(['Unpaid', 'Deposit received', 'Paid'])],
+            'down_payment' => ['nullable', 'integer', 'min:0'],
+            'payment' => ['sometimes', 'required', 'string', Rule::in(['Unpaid', 'Deposit received', 'Paid'])],
             'payment_method' => ['required', 'string', Rule::in(['Cash', 'GCash'])],
             'note' => ['nullable', 'string', 'max:300'],
         ];

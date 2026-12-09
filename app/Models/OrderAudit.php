@@ -33,4 +33,14 @@ class OrderAudit extends Model
     {
         return $this->belongsTo(Order::class);
     }
+
+    /** @return array{amount: int, payment_method: string, paid_on: string} */
+    public static function receiptDetails(array $values): array
+    {
+        return [
+            'amount' => (int) $values['amount'],
+            'payment_method' => $values['payment_method'],
+            'paid_on' => $values['paid_on'],
+        ];
+    }
 }
