@@ -97,12 +97,10 @@ class ConfirmOrderRequest extends FormRequest
                 $this->string('preferred_date').' '.$this->string('preferred_time'),
                 'Asia/Manila',
             );
-            $bookingCutoff = CarbonImmutable::now('Asia/Manila')->addHours(24);
-
-            if ($preferredSchedule->lt($bookingCutoff)) {
+            if ($preferredSchedule->lt(CarbonImmutable::now('Asia/Manila'))) {
                 $validator->errors()->add(
                     'preferred_date',
-                    'Bookings must be placed at least 24 hours before the preferred pickup or delivery time.',
+                    'Please choose a future pickup or delivery time.',
                 );
             }
         });

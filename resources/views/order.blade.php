@@ -49,7 +49,7 @@
         ],
         range(11 * 60, 19 * 60, 30),
     );
-    $bookingCutoff = \Carbon\CarbonImmutable::now('Asia/Manila')->addHours(24);
+    $bookingCutoff = \Carbon\CarbonImmutable::now('Asia/Manila');
 @endphp
 
 <!DOCTYPE html>
@@ -291,7 +291,7 @@
                         <span class="mt-2 block text-xs font-normal leading-5 text-muted" id="email-note">Your booking confirmation and future status updates will be sent here.</span>
                     </label>
                     <label class="block text-sm font-bold text-ink">Preferred date <span aria-hidden="true" style="color: #b91c1c;">*</span>
-                        <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="date" name="preferred_date" required value="{{ old('preferred_date', $draft['preferred_date'] ?? '') }}">
+                        <input class="mt-2 w-full rounded-xl border border-wine/15 bg-cream px-4 py-3 font-normal outline-none transition focus:border-rust focus:ring-4 focus:ring-rust/10" type="date" name="preferred_date" min="{{ $bookingCutoff->toDateString() }}" required value="{{ old('preferred_date', $draft['preferred_date'] ?? '') }}">
                         <span class="mt-2 block text-xs font-normal leading-5 text-muted">Please book at least 24 hours before your preferred pickup or delivery schedule.</span>
                     </label>
                     <label class="block text-sm font-bold text-ink">Preferred pickup or delivery time <span aria-hidden="true" style="color: #b91c1c;">*</span>
@@ -490,7 +490,6 @@
             }
         }
 
-        preferredDateInput.min = @json($bookingCutoff->toDateString());
         preferredDateInput.addEventListener('change', updateAvailableBookingTimes);
         updateAvailableBookingTimes();
         renderOrder();

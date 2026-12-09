@@ -11,6 +11,7 @@ use DOMXPath;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Testing\TestResponse;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class OrderControllerTest extends TestCase
@@ -342,33 +343,65 @@ class OrderControllerTest extends TestCase
             ]);
     }
 
-    public function test_booking_must_be_at_least_24_hours_before_the_schedule(): void
+    public function test_customers_can_book_tomorrows_first_slot_after_closing_time(): void
     {
-        $this->travelTo(CarbonImmutable::parse('2026-10-18 12:00:00', 'Asia/Manila'));
+        $this->travelTo(CarbonImmutable::parse('2026-10-18 19:05:00', 'Asia/Manila'));
         $payload = array_merge($this->validOrderPayload(), [
             'preferred_date' => '2026-10-19',
-            'preferred_time' => '11:30',
-        ]);
-
-        $this->from(route('order'))
-            ->post(route('order.confirm'), $payload)
-            ->assertRedirect(route('order'))
-            ->assertSessionHasErrors([
-                'preferred_date' => 'Bookings must be placed at least 24 hours before the preferred pickup or delivery time.',
-            ]);
-    }
-
-    public function test_booking_exactly_24_hours_before_the_schedule_is_allowed(): void
-    {
-        $this->travelTo(CarbonImmutable::parse('2026-10-18 12:00:00', 'Asia/Manila'));
-        $payload = array_merge($this->validOrderPayload(), [
-            'preferred_date' => '2026-10-19',
-            'preferred_time' => '12:00',
+            'preferred_time' => '11:00',
         ]);
 
         $this->post(route('order.confirm'), $payload)
             ->assertRedirect(route('order.confirmation'))
             ->assertSessionHasNoErrors();
+    }
+
+    public function test_date_picker_offers_today_and_keeps_the_booking_notice(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-10-18 00:15:00', 'Asia/Manila'));
+
+        $response = $this->get(route('order'))
+            ->assertOk()
+            ->assertSee('Please book at least 24 hours before your preferred pickup or delivery schedule.');
+
+        $dialog = $this->bookingDialog($response);
+        $xpath = new DOMXPath($dialog->ownerDocument);
+        $this->assertSame('2026-10-18', $xpath->evaluate('string(.//input[@name="preferred_date"]/@min)', $dialog));
+    }
+
+    #[TestWith(['Pickup', ''])]
+    #[TestWith(['Delivery', 'Bañadero, Ozamiz'])]
+    public function test_customers_can_book_a_later_slot_today(string $fulfillment, string $location): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-10-18 12:29:59', 'Asia/Manila'));
+        $payload = array_merge($this->validOrderPayload(), [
+            'fulfillment' => $fulfillment,
+            'delivery_location' => $location,
+            'preferred_date' => '2026-10-18',
+            'preferred_time' => '12:30',
+        ]);
+
+        $this->post(route('order.confirm'), $payload)
+            ->assertRedirect(route('order.confirmation'))
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('order.draft.fulfillment', $fulfillment)
+            ->assertSessionHas('order.draft.preferred_date', '2026-10-18')
+            ->assertSessionHas('order.draft.preferred_time', '12:30');
+    }
+
+    public function test_customers_cannot_book_an_elapsed_slot_today(): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2026-10-18 12:00:01', 'Asia/Manila'));
+        $payload = array_merge($this->validOrderPayload(), [
+            'preferred_date' => '2026-10-18',
+            'preferred_time' => '12:00',
+        ]);
+
+        $this->from(route('order'))
+            ->post(route('order.confirm'), $payload)
+            ->assertRedirect(route('order'))
+            ->assertSessionHasErrors('preferred_date')
+            ->assertSessionMissing('order.draft');
     }
 
     public function test_pasted_local_ph_number_is_normalized_to_plus_63(): void
