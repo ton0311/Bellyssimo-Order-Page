@@ -261,13 +261,9 @@
                             <button class="primary-button" id="copy-rider-draft" type="button"><span class="material-symbols-rounded">content_copy</span>Copy rider details</button>
                         </div>
 
-                        <div class="order-edit-zone">
-                            <div><strong>Booking details</strong><span>Change items, customer details, schedule, fulfillment, payment method, or notes.</span></div>
-                            <button class="secondary-button" id="edit-order" type="button"><span class="material-symbols-rounded">edit</span>Edit order</button>
-                        </div>
-                        <div class="order-danger-zone">
-                            <div><strong>Delete order</strong><span>Permanently remove this booking from the dashboard and reports.</span></div>
-                            <button class="danger-button" id="delete-order" type="button"><span class="material-symbols-rounded">delete</span>Delete</button>
+                        <div class="order-actions" role="group" aria-label="Order actions">
+                            <button class="secondary-button" id="edit-order" type="button"><span class="material-symbols-rounded" aria-hidden="true">edit</span>Edit order</button>
+                            <button class="danger-button" id="delete-order" type="button"><span class="material-symbols-rounded" aria-hidden="true">delete</span>Delete</button>
                         </div>
                     </div>
                 </aside>

@@ -352,17 +352,8 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 #order-status-actions .secondary-button:hover:enabled { background: #fff3f0; border-color: var(--red); }
 #order-status-actions button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 #order-status-actions button:disabled { cursor: wait; opacity: .55; }
-.order-edit-zone { padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid var(--line); background: #fffdfb; }
-.order-edit-zone > div { min-width: 0; }
-.order-edit-zone strong, .order-edit-zone span { display: block; }
-.order-edit-zone strong { color: var(--wine-dark); font-size: 10px; }
-.order-edit-zone > div > span { margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.4; }
-.order-edit-zone .secondary-button { min-height: 38px; padding-inline: 12px; font-size: 10px; white-space: nowrap; }
-.order-danger-zone { padding: 13px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-top: 1px solid #f0ddda; background: #fff8f7; }
-.order-danger-zone > div { min-width: 0; }
-.order-danger-zone strong, .order-danger-zone span { display: block; }
-.order-danger-zone strong { color: var(--red); font-size: 10px; }
-.order-danger-zone > div > span { margin-top: 3px; color: var(--muted); font-size: 9px; line-height: 1.4; }
+.order-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; padding: 12px 18px; border-top: 1px solid var(--line); }
+.order-actions button { min-height: 44px; }
 .danger-button { min-height: 38px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid #d9a3a0; border-radius: 10px; color: #912f2b; background: #fff; font-size: 10px; font-weight: 800; white-space: nowrap; }
 .danger-button:hover { border-color: var(--red); color: white; background: var(--red); }
 .danger-button:disabled { opacity: .55; cursor: wait; }
@@ -579,8 +570,6 @@ dialog::backdrop { background: rgba(37,20,16,.57); backdrop-filter: blur(3px); }
 #orders .order-grand-total span,
 #orders .detail-grid dt,
 #orders .detail-grid dd,
-#orders .order-danger-zone strong,
-#orders .order-danger-zone > div > span,
 #orders .danger-button { font-size: 13px; }
 
 @media (max-height: 480px) {
