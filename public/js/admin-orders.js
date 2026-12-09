@@ -351,38 +351,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function riderDraft(order, formattedSchedule) {
-        const isDelivery = order.fulfillment_method === 'Delivery';
-        const itemLines = order.items.map((item) => `- ${item.name} (${item.weight}) · ${item.flavor}`).join('\n');
-        const handoffLine = isDelivery
-            ? `Drop-off: ${order.delivery_location || 'Address to be confirmed'}`
-            : 'Handoff: Customer pickup at Bellyssimo';
-        let paymentLine = `Payment received: ${money.format(order.amount_paid)}`;
-        if (canEditPayment(order)) {
-            paymentLine = Number(order.remaining_balance) > 0
-                ? `Amount to collect: ${money.format(order.remaining_balance)}`
-                : 'Amount to collect: Fully paid';
-        }
-        const notes = order.note_raw?.trim() || 'None';
+        return `Pickup: ${config.riderPickupLocation}
+Contact No.: ${config.pickupContact}
 
-        return `BELLYSSIMO ${isDelivery ? 'DELIVERY' : 'PICKUP'} DETAILS
-
-Order: #${order.id}
-Pickup point: Bellyssimo, ${config.pickupLocation}
-Pickup contact: ${window.bellyssimoAdmin.businessContact}
-${handoffLine}
-
+Drop-off: ${order.delivery_location || 'Address to be confirmed'}
 Customer: ${order.customer}
-Contact: ${order.phone}
-Schedule: ${formattedSchedule}
-
-Items:
-${itemLines}
-
-Order total: ${money.format(order.total)}
-Payment: ${window.orderPaymentLabel(order)} · Preferred method: ${order.payment_method}
-${paymentLine}
-
-Notes: ${notes}`;
+Phone: ${order.phone}
+Schedule: ${formattedSchedule}`;
     }
 
     function openOrderInspector() {

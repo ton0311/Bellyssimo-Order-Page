@@ -67,6 +67,7 @@ function adminPageHarness() {
     get('#order-status-actions').querySelectorAll = () => Object.values(statusActions);
     const config = {
         orders: [], inventoryItems: [], dashboard: { monthly: [], status_counts: {} },
+        riderPickupLocation: 'Bellyssimo atbang OLT, Bañadero, Ozamiz City', pickupContact: '09762271228',
         ordersPagination: { current_page: 1, last_page: 1, total: 0 },
         ordersDataUrl: 'https://example.test/orders',
         customersDataUrl: 'https://example.test/customers',
@@ -476,6 +477,27 @@ test('order selection shows only the actions for its current status', () => {
         const visible = get('#order-status-actions').hidden ? [] : Object.keys(statusActions).filter((key) => !statusActions[key].hidden);
         assert.deepEqual(visible, targets, status);
     }
+});
+
+test('the rider draft contains only the route, customer contact, and schedule', () => {
+    const { api, get, inspectOrder } = dashboardHarness();
+    const order = {
+        ...inspectOrder('Confirmed'), fulfillment_method: 'Delivery', delivery_location: '7 Garden Lane',
+        email: 'anna@example.test', note_raw: 'Call the owner about the discount.',
+        items: [{ name: 'Bellyssimo Barkadahan', weight: '3 kg', flavor: 'Regular', line_total: 2000 }],
+    };
+    api.setOrders([order], 'all');
+    get('#orders-body').listeners.click({ target: { closest: () => ({ dataset: { orderId: order.id } }) } });
+
+    assert.equal(get('#rider-draft-panel').hidden, false);
+    assert.deepEqual(get('#rider-draft').value.split('\n').filter(Boolean), [
+        'Pickup: Bellyssimo atbang OLT, Bañadero, Ozamiz City',
+        'Contact No.: 09762271228',
+        'Drop-off: 7 Garden Lane',
+        'Customer: Anna',
+        'Phone: 09170000001',
+        `Schedule: ${get('#order-schedule').textContent}`,
+    ]);
 });
 
 test('payment summary shows collections, discount, and outstanding balance independently', () => {
