@@ -107,6 +107,8 @@ button { cursor: pointer; }
     display: flex;
     align-items: center;
     justify-content: space-between;
+    column-gap: 8px;
+    text-align: start;
     min-height: 32px;
     padding: 4px 12px;
     border: 0;
