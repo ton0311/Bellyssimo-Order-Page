@@ -16,7 +16,7 @@ class HomeControllerTest extends TestCase
             ->assertSee('Toño’s Bellyssimo')
             ->assertSee('Beautifully crispy, dangerously juicy')
             ->assertDontSee('Choose Your Feast')
-            ->assertDontSee('The Bellyssimo Barkadahan')
+            ->assertDontSee('Bellyssimo Barkadahan')
             ->assertDontSee('Bellyssimo Salo-Salo')
             ->assertDontSee('Bellyssimo Handaan')
             ->assertSee('3 Belly Sizes')

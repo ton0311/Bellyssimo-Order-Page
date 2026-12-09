@@ -59,14 +59,14 @@
                         <picture>
                             <source type="image/avif" srcset="{{ asset('images/lechon-barkadahan-3kg-480.avif') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.avif') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
                             <source type="image/webp" srcset="{{ asset('images/lechon-barkadahan-3kg-480.webp') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.webp') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
-                            <img class="h-60 w-full object-cover" src="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }}" srcset="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.jpg') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="The Bellyssimo Barkadahan with three sliced portions showing lemongrass and spices">
+                            <img class="h-60 w-full object-cover" src="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }}" srcset="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.jpg') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="Bellyssimo Barkadahan with three sliced portions showing lemongrass and spices">
                         </picture>
                         <span class="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1.5 text-xs font-extrabold text-wine shadow">3 KG ROASTED ROLL</span>
                         <span class="absolute bottom-4 right-4 rounded-full bg-wine px-3 py-1.5 text-xs font-bold text-white shadow">8–10 PAX</span>
                     </div>
                     <div class="flex flex-1 flex-col p-6">
                         <p class="text-xs font-bold uppercase tracking-wider text-rust">Barkada gatherings</p>
-                        <h3 class="mt-1 font-display text-2xl font-extrabold text-wine">The Bellyssimo Barkadahan</h3>
+                        <h3 class="mt-1 font-display text-2xl font-extrabold text-wine">Bellyssimo Barkadahan</h3>
                         <p class="mt-3 text-sm leading-6 text-muted">A 3 kg whole belly package, good for at least 8–10 people.</p>
                         <dl class="mt-5 space-y-3 rounded-xl bg-paper p-4 text-sm">
                             <div class="flex justify-between gap-4"><dt class="text-muted">Weight</dt><dd class="font-bold">3 kg</dd></div>

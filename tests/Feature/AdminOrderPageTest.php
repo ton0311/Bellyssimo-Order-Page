@@ -314,6 +314,19 @@ class AdminOrderPageTest extends TestCase
         ]);
     }
 
+    public function test_admin_order_details_show_the_current_barkadahan_name_for_historical_bookings(): void
+    {
+        $items = Order::factory()->make()->items;
+        $items[0]['package']['name'] = 'The Bellyssimo Barkadahan';
+        $booking = Order::factory()->create(['items' => $items, 'preferred_date' => now()->subMonth()->toDateString()]);
+
+        $this->getJson(route('admin.orders.data', ['q' => $booking->reference, 'date' => 'all']))
+            ->assertOk()
+            ->assertJsonPath('orders.0.package', 'Bellyssimo Barkadahan (3 kg)')
+            ->assertJsonPath('orders.0.items.0.name', 'Bellyssimo Barkadahan')
+            ->assertJsonPath('orders.0.items.0.line_total', 2000);
+    }
+
     #[TestWith(['Completed', 'Unpaid', 0, 'Paid', 2000, 0])]
     #[TestWith(['Completed', 'Deposit received', 500, 'Paid', 2000, 0])]
     #[TestWith(['Confirmed', 'Deposit received', 500, 'Deposit received', 500, 1500])]

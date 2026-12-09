@@ -1,7 +1,7 @@
 @php
     $draft ??= null;
     $packageCatalog = [
-        'barkadahan' => ['name' => 'The Bellyssimo Barkadahan', 'short_name' => 'Barkadahan', 'weight' => '3 kg', 'price' => 2000],
+        'barkadahan' => ['name' => 'Bellyssimo Barkadahan', 'short_name' => 'Barkadahan', 'weight' => '3 kg', 'price' => 2000],
         'salo-salo' => ['name' => 'Bellyssimo Salo-Salo', 'short_name' => 'Salo-Salo', 'weight' => '4 kg', 'price' => 2550],
         'handaan' => ['name' => 'Bellyssimo Handaan', 'short_name' => 'Handaan', 'weight' => '5 kg', 'price' => 2950],
     ];
@@ -115,12 +115,12 @@
                     <picture>
                         <source type="image/avif" srcset="{{ asset('images/lechon-barkadahan-3kg-480.avif') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.avif') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
                         <source type="image/webp" srcset="{{ asset('images/lechon-barkadahan-3kg-480.webp') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.webp') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw">
-                        <img class="h-48 w-full object-cover object-center" src="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }}" srcset="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.jpg') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="The Bellyssimo Barkadahan lechon belly with three sliced portions showing lemongrass and spices">
+                        <img class="h-48 w-full object-cover object-center" src="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }}" srcset="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.jpg') }} 960w" sizes="(min-width: 1024px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="Bellyssimo Barkadahan lechon belly with three sliced portions showing lemongrass and spices">
                     </picture>
                     <span class="absolute left-4 top-4 rounded-full bg-white/95 px-3 py-1 text-xs font-extrabold text-wine shadow">3 KG</span>
                     <span class="flex flex-1 flex-col p-6">
                         <span class="text-xs font-bold uppercase tracking-wider text-rust">Barkada gatherings</span>
-                        <span class="mt-1 font-display text-2xl font-bold text-wine">The Bellyssimo Barkadahan</span>
+                        <span class="mt-1 font-display text-2xl font-bold text-wine">Bellyssimo Barkadahan</span>
                         <span class="mt-3 text-sm leading-6 text-muted">3 kg belly, good for at least 8–10 people.</span>
                         <span class="mt-6 flex items-end justify-between gap-3">
                             <span class="text-sm font-semibold text-muted">Whole belly</span>

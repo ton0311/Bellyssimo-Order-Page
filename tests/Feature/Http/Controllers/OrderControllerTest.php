@@ -36,7 +36,8 @@ class OrderControllerTest extends TestCase
             ->assertDontSee('@tailwindcss/browser', false)
             ->assertSee('Explore the Packages')
             ->assertDontSee('class="text-xs font-medium text-[#221a16]">Ozamiz City</span>', false)
-            ->assertSee('The Bellyssimo Barkadahan')
+            ->assertSee('Bellyssimo Barkadahan')
+            ->assertDontSee('The Bellyssimo Barkadahan')
             ->assertSee('Bellyssimo Salo-Salo')
             ->assertSee('Bellyssimo Handaan')
             ->assertSee('₱2,000')
@@ -127,7 +128,7 @@ class OrderControllerTest extends TestCase
         $response
             ->assertRedirect(route('order.confirmation'))
             ->assertSessionHas('order.draft', function (array $order): bool {
-                return $order['items'][0]['package']['name'] === 'The Bellyssimo Barkadahan'
+                return $order['items'][0]['package']['name'] === 'Bellyssimo Barkadahan'
                     && $order['items'][0]['flavor'] === 'Spicy'
                     && $order['items'][0]['line_total'] === 2050
                     && $order['items'][1]['package']['name'] === 'Bellyssimo Handaan'
@@ -148,8 +149,8 @@ class OrderControllerTest extends TestCase
             ->assertOk()
             ->assertViewIs('order-confirmation')
             ->assertSee('Confirm Your Booking Request')
-            ->assertSee('The Bellyssimo Barkadahan')
-            ->assertSee('#1 The Bellyssimo Barkadahan 3 kg')
+            ->assertSee('Bellyssimo Barkadahan')
+            ->assertSee('#1 Bellyssimo Barkadahan 3 kg')
             ->assertSee('Belly Order #1')
             ->assertSee('Spicy')
             ->assertSee('Bellyssimo Handaan')
@@ -216,7 +217,7 @@ class OrderControllerTest extends TestCase
             ->assertSee('PHT')
             ->assertSee('Philippine Standard Time (Asia/Manila)')
             ->assertSee('Pending Availability Confirmation')
-            ->assertSee('The Bellyssimo Barkadahan')
+            ->assertSee('Bellyssimo Barkadahan')
             ->assertSee('Bellyssimo Handaan')
             ->assertSee('₱5,000')
             ->assertSee('GCash')

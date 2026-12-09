@@ -106,11 +106,11 @@
                         <picture>
                             <source type="image/avif" srcset="{{ asset('images/lechon-barkadahan-3kg-480.avif') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.avif') }} 960w" sizes="(min-width: 768px) 31vw, 100vw">
                             <source type="image/webp" srcset="{{ asset('images/lechon-barkadahan-3kg-480.webp') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.webp') }} 960w" sizes="(min-width: 768px) 31vw, 100vw">
-                            <img class="h-40 w-full object-cover" src="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }}" srcset="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.jpg') }} 960w" sizes="(min-width: 768px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="The Bellyssimo Barkadahan 3 kg lechon belly">
+                            <img class="h-40 w-full object-cover" src="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }}" srcset="{{ asset('images/lechon-barkadahan-3kg-480.jpg') }} 480w, {{ asset('images/lechon-barkadahan-3kg-960.jpg') }} 960w" sizes="(min-width: 768px) 31vw, 100vw" width="960" height="506" loading="lazy" decoding="async" alt="Bellyssimo Barkadahan 3 kg lechon belly">
                         </picture>
                         <div class="flex flex-1 flex-col p-5">
                             <div class="flex items-center justify-between gap-3"><span class="rounded-full bg-blush px-3 py-1 text-xs font-bold text-wine">Barkada Choice</span><span class="font-display text-xl font-extrabold text-rust">3 kg</span></div>
-                            <h3 class="mt-4 font-display text-xl font-extrabold text-wine">The Bellyssimo Barkadahan</h3>
+                            <h3 class="mt-4 font-display text-xl font-extrabold text-wine">Bellyssimo Barkadahan</h3>
                             <p class="mt-2 text-sm text-muted">Good for at least 8–10 people.</p>
                             <div class="mt-5 flex items-end justify-between gap-3 border-t border-wine/10 pt-4"><span class="text-xs text-muted">Spicy +₱50</span><span class="font-display text-2xl font-extrabold text-wine">₱2,000</span></div>
                         </div>
@@ -194,7 +194,7 @@
                 <div class="mt-9 space-y-3">
                     <details class="group rounded-2xl bg-white shadow-sm" open>
                         <summary class="flex cursor-pointer items-center justify-between gap-4 p-5 font-bold text-wine"><span>What package sizes and prices are available?</span><span aria-hidden="true" class="material-symbols-outlined text-rust transition group-open:rotate-180">expand_more</span></summary>
-                        <div class="px-5 pb-5 leading-7 text-muted">We offer The Bellyssimo Barkadahan (3 kg) for ₱2,000, Bellyssimo Salo-Salo (4 kg) for ₱2,550, and Bellyssimo Handaan (5 kg) for ₱2,950.</div>
+                        <div class="px-5 pb-5 leading-7 text-muted">We offer Bellyssimo Barkadahan (3 kg) for ₱2,000, Bellyssimo Salo-Salo (4 kg) for ₱2,550, and Bellyssimo Handaan (5 kg) for ₱2,950.</div>
                     </details>
                     <details class="group rounded-2xl bg-white shadow-sm">
                         <summary class="flex cursor-pointer items-center justify-between gap-4 p-5 font-bold text-wine"><span>How many people does each package serve?</span><span aria-hidden="true" class="material-symbols-outlined text-rust transition group-open:rotate-180">expand_more</span></summary>

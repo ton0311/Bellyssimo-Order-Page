@@ -22,7 +22,7 @@
                         <td style="padding-top:28px; padding-right:28px; padding-bottom:12px; padding-left:28px;">
                             <h2 style="margin-top:0; margin-right:0; margin-bottom:12px; margin-left:0; color:#5b0d07; font-family:Arial, Helvetica, sans-serif; font-size:18px; line-height:24px; font-weight:700;">Order details</h2>
                             @foreach ($order->items as $index => $item)
-                                <p style="margin-top:0; margin-right:0; margin-bottom:8px; margin-left:0; color:#2d2520; font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:22px;"><strong>{{ $index + 1 }}.</strong> {{ $item['package']['name'] }} · {{ $item['package']['weight'] }} · {{ $item['flavor'] }} — ₱{{ number_format($item['line_total']) }}</p>
+                                <p style="margin-top:0; margin-right:0; margin-bottom:8px; margin-left:0; color:#2d2520; font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:22px;"><strong>{{ $index + 1 }}.</strong> {{ \App\Models\Order::packageDisplayName($item['package']['name']) }} · {{ $item['package']['weight'] }} · {{ $item['flavor'] }} — ₱{{ number_format($item['line_total']) }}</p>
                             @endforeach
                             <p style="margin-top:14px; margin-right:0; margin-bottom:0; margin-left:0; color:#5b0d07; font-family:Arial, Helvetica, sans-serif; font-size:18px; line-height:26px; font-weight:700;">Total: ₱{{ number_format($order->order_total) }}</p>
                         </td>

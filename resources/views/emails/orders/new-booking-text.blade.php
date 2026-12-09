@@ -4,7 +4,7 @@ New booking request: {{ $order->reference }}
 
 ORDER DETAILS
 @foreach ($order->items as $index => $item)
-{{ $index + 1 }}. {{ $item['package']['name'] }} · {{ $item['package']['weight'] }} · {{ $item['flavor'] }} — ₱{{ number_format($item['line_total']) }}
+{{ $index + 1 }}. {{ \App\Models\Order::packageDisplayName($item['package']['name']) }} · {{ $item['package']['weight'] }} · {{ $item['flavor'] }} — ₱{{ number_format($item['line_total']) }}
 @endforeach
 
 Total: ₱{{ number_format($order->order_total) }}

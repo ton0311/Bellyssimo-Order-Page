@@ -14,6 +14,13 @@ class Order extends Model
 
     public const BALANCE_DUE = 'Balance due';
 
+    public const BARKADAHAN_NAME = 'Bellyssimo Barkadahan';
+
+    public static function packageDisplayName(string $storedName): string
+    {
+        return $storedName === 'The Bellyssimo Barkadahan' ? self::BARKADAHAN_NAME : $storedName;
+    }
+
     public function audits(): HasMany
     {
         return $this->hasMany(OrderAudit::class);

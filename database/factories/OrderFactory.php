@@ -18,7 +18,7 @@ class OrderFactory extends Factory
     public function definition(): array
     {
         $package = [
-            'name' => 'The Bellyssimo Barkadahan',
+            'name' => Order::BARKADAHAN_NAME,
             'weight' => '3 kg',
             'serves' => '8–10 pax',
             'price' => 2000,

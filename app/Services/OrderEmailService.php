@@ -174,7 +174,7 @@ class OrderEmailService
             ->map(fn (array $item, int $index): string => sprintf(
                 '%d. %s, %s, %s — ₱%s',
                 $index + 1,
-                $item['package']['name'],
+                Order::packageDisplayName($item['package']['name']),
                 $item['package']['weight'],
                 $item['flavor'],
                 number_format($item['line_total']),

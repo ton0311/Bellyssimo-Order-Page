@@ -92,7 +92,7 @@
                                             <span class="font-bold text-wine">Belly Order #{{ $index + 1 }}</span>
                                             <span class="font-bold text-wine">₱{{ number_format($item['line_total']) }}</span>
                                         </div>
-                                        <span class="mt-1 block text-muted">{{ $item['package']['name'] }} • {{ $item['package']['weight'] }} • {{ $item['flavor'] }}{{ $item['flavor'] === 'Spicy' ? ' (+₱50)' : '' }}</span>
+                                        <span class="mt-1 block text-muted">{{ \App\Models\Order::packageDisplayName($item['package']['name']) }} • {{ $item['package']['weight'] }} • {{ $item['flavor'] }}{{ $item['flavor'] === 'Spicy' ? ' (+₱50)' : '' }}</span>
                                     </li>
                                 @endforeach
                             </ul>

@@ -31,7 +31,7 @@ class AdminOrderController extends Controller
 
     private const PACKAGES = [
         'barkadahan' => [
-            'name' => 'The Bellyssimo Barkadahan',
+            'name' => Order::BARKADAHAN_NAME,
             'weight' => '3 kg',
             'price' => 2000,
             'image' => 'images/lechon-barkadahan-3kg-480.jpg',
@@ -690,7 +690,7 @@ class AdminOrderController extends Controller
         $items = collect($order->items)->map(function (array $item): array {
             return [
                 'package_key' => $item['package_key'],
-                'name' => $item['package']['name'],
+                'name' => Order::packageDisplayName($item['package']['name']),
                 'weight' => $item['package']['weight'],
                 'flavor' => $item['flavor'],
                 'line_total' => $item['line_total'],

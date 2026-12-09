@@ -55,13 +55,13 @@
                                         <source type="image/avif" srcset="{{ asset(substr($item['package']['image'], 0, -4).'.avif') }}">
                                         <source type="image/webp" srcset="{{ asset(substr($item['package']['image'], 0, -4).'.webp') }}">
                                     @endif
-                                    <img class="h-36 w-full object-cover" src="{{ asset($item['package']['image']) }}" width="480" height="253" loading="lazy" decoding="async" alt="{{ $item['package']['name'] }} lechon belly">
+                                    <img class="h-36 w-full object-cover" src="{{ asset($item['package']['image']) }}" width="480" height="253" loading="lazy" decoding="async" alt="{{ \App\Models\Order::packageDisplayName($item['package']['name']) }} lechon belly">
                                 </picture>
                                 <div class="p-4">
                                     <div class="flex items-start justify-between gap-3">
                                         <div>
                                             <p class="text-xs font-extrabold uppercase tracking-wider text-rust">Belly Order #{{ $index + 1 }}</p>
-                                            <h3 class="mt-1 font-display text-lg font-extrabold text-wine">{{ $item['package']['name'] }}</h3>
+                                            <h3 class="mt-1 font-display text-lg font-extrabold text-wine">{{ \App\Models\Order::packageDisplayName($item['package']['name']) }}</h3>
                                         </div>
                                         <span @class([
                                             'rounded-full px-3 py-1 text-xs font-extrabold',
@@ -127,7 +127,7 @@
                     <div class="mt-6 space-y-4 text-sm">
                         @foreach ($order['items'] as $index => $item)
                             <div class="flex justify-between gap-4">
-                                <span class="text-white/70">#{{ $index + 1 }} {{ $item['package']['name'] }} {{ $item['package']['weight'] }}</span>
+                                <span class="text-white/70">#{{ $index + 1 }} {{ \App\Models\Order::packageDisplayName($item['package']['name']) }} {{ $item['package']['weight'] }}</span>
                                 <span class="font-bold">₱{{ number_format($item['line_total']) }}</span>
                             </div>
                         @endforeach
