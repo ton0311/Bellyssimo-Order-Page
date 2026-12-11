@@ -89,12 +89,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const quantities = new Map();
         for (const item of items) {
             const weight = item.weight.trim().replace(/\s+kg$/i, 'kg');
-            quantities.set(weight, (quantities.get(weight) ?? 0) + 1);
+            const label = `${weight} lechon belly (${item.flavor})`;
+            quantities.set(label, (quantities.get(label) ?? 0) + 1);
         }
 
-        return Array.from(quantities, ([weight, count]) => {
+        return Array.from(quantities, ([label, count]) => {
             const quantity = count > 1 ? count + ' × ' : '';
-            return '<strong>' + quantity + escapeHtml(weight) + ' lechon belly</strong>';
+            return '<strong>' + quantity + escapeHtml(label) + '</strong>';
         }).join('');
     }
 

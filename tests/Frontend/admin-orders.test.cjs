@@ -353,16 +353,20 @@ test('older order searches cannot overwrite the newest results', async () => {
     assert.equal(api.state().ordersPagination.total, 2);
 });
 
-test('order rows lead with schedule and fulfillment, summarize each size, and open by reference', async () => {
+test('order rows lead with schedule and fulfillment, group by size and flavor, and open by reference', async () => {
     const { api, get, requests } = dashboardHarness();
     const single = {
         id: 'TB-LIST-SINGLE', customer: 'Ana', phone: '09170000001', status: 'Confirmed',
         schedule: '2030-01-15T15:45', fulfillment_method: 'Pickup', total: 2000,
-        package: 'Barkadahan (3 kg)', items: [{ weight: '3 kg' }],
+        package: 'Barkadahan (3 kg)', items: [{ weight: '3 kg', flavor: 'Regular' }],
     };
     const mixed = {
         ...single, id: 'TB-LIST-MIXED', fulfillment_method: 'Delivery', total: 7900,
-        package: '3 bellies · 5 kg + 3 kg + 5 kg', items: [{ weight: '5 kg' }, { weight: '3 kg' }, { weight: '5 kg' }],
+        package: '4 bellies · 5 kg + 3 kg + 5 kg + 5 kg',
+        items: [
+            { weight: '5 kg', flavor: 'Spicy' }, { weight: '3 kg', flavor: 'Spicy' },
+            { weight: '5 kg', flavor: 'Regular' }, { weight: '5 kg', flavor: 'Spicy' },
+        ],
     };
     get('#order-search').value = 'TB-LIST';
     const search = api.fetchOrders();
@@ -380,8 +384,8 @@ test('order rows lead with schedule and fulfillment, summarize each size, and op
     assert.match(cells[0][0], /3:45/i);
     assert.match(cells[0][0], /Pickup/);
     assert.match(cells[1][0], /Delivery/);
-    assert.equal(cells[0][1], '3kg lechon belly');
-    assert.equal(cells[1][1], '2 × 5kg lechon belly 3kg lechon belly');
+    assert.equal(cells[0][1], '3kg lechon belly (Regular)');
+    assert.equal(cells[1][1], '2 × 5kg lechon belly (Spicy) 3kg lechon belly (Spicy) 5kg lechon belly (Regular)');
     assert.match(cells[0][2], /Ana.*09170000001/);
     assert.match(cells[0][3], /2,000/);
     assert.equal(cells[0][4], 'Confirmed');
