@@ -2,9 +2,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const config = window.bellyssimoAdmin;
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
     const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
-    const scheduleFormat = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+    const dateFormat = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric' });
     const timeFormat = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' });
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+    const manilaDateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
     let orders = structuredClone(config.orders);
     let inventoryItems = structuredClone(config.inventoryItems);
     let ordersPagination = { ...config.ordersPagination };
@@ -61,10 +61,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return node.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     }
 
-    function formatSchedule(value) {
+    function formatSchedule(value, includeTodayDate = false) {
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return { date: value, time: '', full: value };
-        const datePart = value.slice(0, 10) === today ? 'Today' : scheduleFormat.format(date).split(',')[0];
+        let datePart = dateFormat.format(date);
+        if (value.slice(0, 10) === manilaDateFormat.format(new Date())) {
+            datePart = includeTodayDate ? 'Today, ' + datePart : 'Today';
+        }
         const timePart = timeFormat.format(date);
         return { date: datePart, time: timePart, full: datePart + ', ' + timePart };
     }
@@ -101,7 +104,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function render() {
         elements.body.innerHTML = orders.map((order) => {
-            const schedule = formatSchedule(order.schedule);
+            const schedule = formatSchedule(order.schedule, activeStatus === 'Confirmed');
             const scheduledFor = [schedule.date, schedule.time].filter(Boolean).join(' · ');
             const balanceDue = order.status === 'Completed' && order.remaining_balance > 0
                 ? '<small>' + money.format(order.remaining_balance) + ' due</small>' : '';
