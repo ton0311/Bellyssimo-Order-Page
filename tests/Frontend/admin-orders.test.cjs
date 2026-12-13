@@ -44,7 +44,7 @@ function adminPageHarness() {
         return panel;
     });
     const filters = ['#orders-nav-filters', '#status-tabs'].flatMap((group) => {
-        const buttons = ['all', 'Pending confirmation', 'Confirmed', 'Completed with balance'].map((status) => {
+        const buttons = ['all', 'Pending confirmation', 'Confirmed', 'Completed', 'Declined', 'Cancelled', 'Completed with balance'].map((status) => {
             const button = element();
             button.dataset.orderFilter = status;
             return button;
@@ -273,26 +273,26 @@ for (const [hash, date] of [['orders/confirmed', 'all'], ['orders/confirmed-week
     });
 }
 
-test('only the Confirmed tab adds the Manila calendar date to today’s schedule', async (t) => {
+test('every order tab includes the Manila calendar date in today’s schedule', async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-14T00:30:00+08:00') });
-    const { get, requests } = dashboardHarness('orders/confirmed');
+    const { get, requests } = dashboardHarness();
     const today = {
         id: 'TB-TODAY', customer: 'Ana', phone: '09170000001', status: 'Confirmed',
         schedule: '2026-12-14T11:00', fulfillment_method: 'Pickup', total: 2000,
         items: [{ weight: '3 kg', flavor: 'Regular' }],
     };
     const later = { ...today, id: 'TB-LATER', schedule: '2026-12-19T18:00', fulfillment_method: 'Delivery' };
-    requests[0].respond({ orders: [today, later], pagination: pagination(1, 1, 2) });
-    await settle();
+    for (const tab of get('#status-tabs').querySelectorAll('button')) {
+        const filter = tab.dataset.orderFilter;
+        const status = { all: 'Confirmed', 'Completed with balance': 'Completed' }[filter] ?? filter;
+        const orders = [{ ...today, status }, { ...later, status }];
+        tab.listeners.click();
+        requests.at(-1).respond({ orders, pagination: pagination(1, 1, 2) });
+        await settle();
 
-    assert.match(get('#orders-body').innerHTML, /Today, Dec 14 · 11:00 AM/);
-    assert.match(get('#orders-body').innerHTML, /Dec 19 · 6:00 PM/);
-
-    const all = get('#status-tabs').querySelectorAll('button').find((button) => button.dataset.orderFilter === 'all');
-    all.listeners.click();
-    requests[1].respond({ orders: [today], pagination: pagination(1, 1, 1) });
-    await settle();
-    assert.match(get('#orders-body').innerHTML, /Today · 11:00 AM/);
+        assert.match(get('#orders-body').innerHTML, /Today, Dec 14 · 11:00 AM/, filter);
+        assert.match(get('#orders-body').innerHTML, /Dec 19 · 6:00 PM/, filter);
+    }
 });
 
 test('low-stock link includes items at their threshold, explains zero matches, and returns to all inventory', () => {

@@ -61,15 +61,16 @@ document.addEventListener('DOMContentLoaded', () => {
         return node.innerHTML.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
     }
 
-    function formatSchedule(value, includeTodayDate = false) {
+    function formatSchedule(value) {
         const date = new Date(value);
-        if (Number.isNaN(date.getTime())) return { date: value, time: '', full: value };
-        let datePart = dateFormat.format(date);
-        if (value.slice(0, 10) === manilaDateFormat.format(new Date())) {
-            datePart = includeTodayDate ? 'Today, ' + datePart : 'Today';
-        }
+        if (Number.isNaN(date.getTime())) return { list: value, full: value };
+        const isToday = value.slice(0, 10) === manilaDateFormat.format(new Date());
+        const datePart = dateFormat.format(date);
         const timePart = timeFormat.format(date);
-        return { date: datePart, time: timePart, full: datePart + ', ' + timePart };
+        return {
+            list: `${isToday ? 'Today, ' : ''}${datePart} · ${timePart}`,
+            full: `${isToday ? 'Today' : datePart}, ${timePart}`,
+        };
     }
 
     async function jsonRequest(url, options = {}) {
@@ -104,8 +105,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function render() {
         elements.body.innerHTML = orders.map((order) => {
-            const schedule = formatSchedule(order.schedule, activeStatus === 'Confirmed');
-            const scheduledFor = [schedule.date, schedule.time].filter(Boolean).join(' · ');
+            const scheduledFor = formatSchedule(order.schedule).list;
             const balanceDue = order.status === 'Completed' && order.remaining_balance > 0
                 ? '<small>' + money.format(order.remaining_balance) + ' due</small>' : '';
             return '<tr data-order-id="' + escapeHtml(order.id) + '" class="' + (order.id === selectedOrderId ? 'selected' : '') + '" tabindex="0">' +
