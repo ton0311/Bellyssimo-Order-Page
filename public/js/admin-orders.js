@@ -2,9 +2,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const config = window.bellyssimoAdmin;
     const csrfToken = document.querySelector('meta[name="csrf-token"]').content;
     const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', maximumFractionDigits: 0 });
-    const dateFormat = new Intl.DateTimeFormat('en-PH', { month: 'short', day: 'numeric' });
-    const timeFormat = new Intl.DateTimeFormat('en-PH', { hour: 'numeric', minute: '2-digit' });
-    const manilaDateFormat = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' });
+    const timeZone = 'Asia/Manila';
+    const dateFormat = new Intl.DateTimeFormat('en-PH', { timeZone, month: 'short', day: 'numeric' });
+    const timeFormat = new Intl.DateTimeFormat('en-PH', { timeZone, hour: 'numeric', minute: '2-digit' });
+    const manilaDateFormat = new Intl.DateTimeFormat('en-CA', { timeZone });
     let orders = structuredClone(config.orders);
     let inventoryItems = structuredClone(config.inventoryItems);
     let ordersPagination = { ...config.ordersPagination };
@@ -62,12 +63,14 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function formatSchedule(value) {
-        const date = new Date(value);
-        if (Number.isNaN(date.getTime())) return { list: value, full: value };
-        const isToday = value.slice(0, 10) === manilaDateFormat.format(new Date());
+        const scheduledAt = `${value}+08:00`;
+        const date = new Date(scheduledAt);
+        if (Number.isNaN(date.getTime())) return { scheduledAt: value, list: value, full: value };
+        const isToday = manilaDateFormat.format(date) === manilaDateFormat.format(new Date());
         const datePart = dateFormat.format(date);
         const timePart = timeFormat.format(date);
         return {
+            scheduledAt,
             list: `${isToday ? 'Today, ' : ''}${datePart} · ${timePart}`,
             full: `${isToday ? 'Today' : datePart}, ${timePart}`,
         };
@@ -343,7 +346,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.querySelector('#order-items').innerHTML = itemLines.slice(0, 2).join('') + moreItems;
         document.querySelector('#order-total').textContent = money.format(order.total);
         const scheduleTime = document.querySelector('#order-schedule');
-        scheduleTime.dateTime = order.schedule;
+        scheduleTime.dateTime = schedule.scheduledAt;
         scheduleTime.textContent = schedule.full;
         document.querySelector('#order-fulfillment').textContent = order.fulfillment;
         document.querySelector('#order-payment').textContent = `${window.orderPaymentLabel(order)} · Preferred method: ${order.payment_method}`;

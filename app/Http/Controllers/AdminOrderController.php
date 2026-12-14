@@ -185,10 +185,11 @@ class AdminOrderController extends Controller
 
     public function schedule(Request $request): View
     {
+        $today = CarbonImmutable::now('Asia/Manila')->startOfDay();
         $requestedMonth = $request->query('month');
         $month = is_string($requestedMonth) && preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $requestedMonth) === 1
-            ? CarbonImmutable::createFromFormat('!Y-m', $requestedMonth)->startOfMonth()
-            : CarbonImmutable::now()->startOfMonth();
+            ? CarbonImmutable::createFromFormat('!Y-m', $requestedMonth, $today->getTimezone())
+            : $today->startOfMonth();
         $requestedStatus = $request->query('status');
         $orderStatus = match ($requestedStatus) {
             'pending' => 'Pending confirmation',
@@ -221,18 +222,19 @@ class AdminOrderController extends Controller
             fn (array $order): string => substr($order['schedule'], 0, 10),
         );
         $calendarStart = $month->startOfWeek(CarbonInterface::SUNDAY);
-        $days = collect(range(0, 41))->map(function (int $offset) use ($calendarStart, $month, $ordersByDate): array {
+        $days = collect(range(0, 41))->map(function (int $offset) use ($calendarStart, $month, $today, $ordersByDate): array {
             $date = $calendarStart->addDays($offset);
 
             return [
                 'date' => $date,
                 'is_current_month' => $date->month === $month->month,
-                'is_today' => $date->isToday(),
+                'is_today' => $date->isSameDay($today),
                 'orders' => $ordersByDate->get($date->toDateString(), collect()),
             ];
         });
 
         return view('admin.schedule', [
+            'today' => $today,
             'month' => $month,
             'scheduleStatus' => $orderStatus === null ? 'all' : $requestedStatus,
             'scheduleView' => $scheduleView,
@@ -252,7 +254,7 @@ class AdminOrderController extends Controller
         $data = $request->validated();
         $package = self::PACKAGES[$data['package']];
         $spicyUpgrade = $data['flavor'] === 'Spicy' ? 50 : 0;
-        $schedule = CarbonImmutable::parse($data['schedule']);
+        $schedule = CarbonImmutable::parse($data['schedule'], 'Asia/Manila');
         $item = [
             'package_key' => $data['package'],
             'package' => $package,
@@ -267,8 +269,9 @@ class AdminOrderController extends Controller
             $downPayment = $total;
         }
 
+        $submittedAt = CarbonImmutable::now('Asia/Manila');
         $order = new Order([
-            'reference' => 'TB-'.now()->format('Ymd').'-'.Str::upper(Str::random(4)),
+            'reference' => 'TB-'.$submittedAt->format('Ymd').'-'.Str::upper(Str::random(4)),
             'items' => [$item],
             'quantity' => 1,
             'package_subtotal' => $package['price'],
@@ -285,9 +288,9 @@ class AdminOrderController extends Controller
             'notes' => $data['note'] ?? null,
             'status' => 'Pending confirmation',
             'payment_method' => $data['payment_method'],
-            'submitted_at' => now(),
+            'submitted_at' => $submittedAt->utc(),
         ]);
-        DB::transaction(function () use ($order, $auditLogger, $request, $downPayment): void {
+        DB::transaction(function () use ($order, $auditLogger, $request, $downPayment, $submittedAt): void {
             $order->save();
             $this->syncCustomer($order);
             $auditLogger->record($order, 'admin_created', [], $order->only([
@@ -298,7 +301,7 @@ class AdminOrderController extends Controller
                     'amount' => $downPayment,
                     'source' => 'booking',
                     'payment_method' => $order->payment_method,
-                    'paid_on' => now('Asia/Manila')->toDateString(),
+                    'paid_on' => $submittedAt->toDateString(),
                 ], $request);
             }
         });
@@ -409,7 +412,7 @@ class AdminOrderController extends Controller
         OrderAuditLogger $auditLogger,
     ): JsonResponse {
         $data = $request->validated();
-        $schedule = CarbonImmutable::parse($data['schedule']);
+        $schedule = CarbonImmutable::parse($data['schedule'], 'Asia/Manila');
 
         $order = DB::transaction(function () use ($request, $order, $data, $schedule, $auditLogger): Order {
             $order = Order::query()->lockForUpdate()->findOrFail($order->getKey());

@@ -142,6 +142,21 @@ class AdminOrderPageTest extends TestCase
         ]);
     }
 
+    #[TestWith([null, 'February 2027'])]
+    #[TestWith(['2027-01', 'January 2027'])]
+    public function test_roasting_schedule_uses_the_manila_date_at_month_start(?string $month, string $title): void
+    {
+        $this->travelTo(CarbonImmutable::parse('2027-02-01 00:30', 'Asia/Manila'));
+
+        $response = $this->get(route('admin.schedule', ['month' => $month]));
+
+        $response->assertOk()->assertSee('Monday, February 1');
+        $page = $this->schedulePageXPath($response->getContent());
+        $this->assertSame($title, $page->evaluate('normalize-space(//*[@id="calendar-title"])'));
+        $this->assertSame('2027-02-01', $page->evaluate('string(//article[contains(@class, "today")]//time/@datetime)'));
+        $this->assertSame(route('admin.schedule', ['month' => '2027-02']), $page->evaluate('string(//a[span="today"]/@href)'));
+    }
+
     #[TestWith([null])]
     #[TestWith(['all'])]
     #[TestWith(['cancelled'])]
@@ -1031,11 +1046,13 @@ class AdminOrderPageTest extends TestCase
     public function test_admin_can_add_a_manual_order(): void
     {
         Queue::fake([SendOrderEmail::class]);
+        $this->travelTo(CarbonImmutable::parse('2027-02-01 00:30', 'Asia/Manila'));
+
         $response = $this->postJson(route('admin.orders.store'), [
             'customer' => 'Mario Cruz',
             'phone' => '09171234567',
             'email' => 'Mario@Example.com',
-            'schedule' => now()->addDay()->format('Y-m-d\TH:i'),
+            'schedule' => '2027-02-02T11:00',
             'package' => 'salo-salo',
             'flavor' => 'Spicy',
             'fulfillment' => 'Delivery',
@@ -1048,13 +1065,16 @@ class AdminOrderPageTest extends TestCase
         $response
             ->assertCreated()
             ->assertJsonPath('order.customer', 'Mario Cruz')
+            ->assertJsonPath('order.schedule', '2027-02-02T11:00')
             ->assertJsonPath('order.total', 2600)
             ->assertJsonPath('order.payment_method', 'GCash')
             ->assertJsonPath('order.status', 'Pending confirmation');
+        $this->assertStringStartsWith('TB-20270201-', $response->json('order.id'));
 
         $this->assertDatabaseHas('orders', [
             'customer_name' => 'Mario Cruz',
             'order_total' => 2600,
+            'submitted_at' => '2027-01-31 16:30:00',
             'delivery_location' => 'Carmen Annex, Ozamiz City',
             'payment_method' => 'GCash',
             'contact_number' => '+639171234567',
@@ -1572,6 +1592,7 @@ class AdminOrderPageTest extends TestCase
             'name' => 'Repeat Customer',
             'contact_number' => '+639762271228',
             'email' => 'repeat@example.com',
+            'last_order_at' => '2027-01-31 16:30:00',
         ]);
         Order::factory()->create([
             'customer_name' => 'Repeat Customer',
@@ -1587,6 +1608,7 @@ class AdminOrderPageTest extends TestCase
             ->assertJsonPath('customers.0.name', 'Repeat Customer')
             ->assertJsonPath('customers.0.phone', '+639762271228')
             ->assertJsonPath('customers.0.email', 'repeat@example.com')
+            ->assertJsonPath('customers.0.last_order', 'Feb 1, 2027')
             ->assertJsonPath('customers.0.orders', 1)
             ->assertJsonPath('customers.0.completed_orders', 1)
             ->assertJsonPath('customers.0.lifetime_value', 2950);

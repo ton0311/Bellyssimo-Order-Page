@@ -58,7 +58,7 @@
                 <span class="material-symbols-rounded">menu</span>
             </button>
             <div class="topbar-copy">
-                <strong>{{ now()->format('l, F j') }}</strong>
+                <strong>{{ $today->format('l, F j') }}</strong>
                 <span><i></i> Calendar synced with customer orders</span>
             </div>
             <div class="topbar-actions">
@@ -84,7 +84,7 @@
                     @endif
                 </div>
                 <div class="heading-actions">
-                    <a class="secondary-button" href="{{ route('admin.schedule', ['month' => now()->format('Y-m'), ...$calendarQuery]) }}"><span class="material-symbols-rounded">today</span>Today</a>
+                    <a class="secondary-button" href="{{ route('admin.schedule', ['month' => $today->format('Y-m'), ...$calendarQuery]) }}"><span class="material-symbols-rounded">today</span>Today</a>
                     <a class="primary-button" href="{{ route('order') }}"><span class="material-symbols-rounded">add</span>New booking</a>
                 </div>
             </section>

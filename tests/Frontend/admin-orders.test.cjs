@@ -295,6 +295,23 @@ test('every order tab includes the Manila calendar date in today’s schedule', 
     }
 });
 
+test('order rows, details and rider drafts keep the Philippine booking time across browser time zones', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-03-14T00:15:00+08:00') });
+    const { get, requests, inspectOrder, api } = dashboardHarness();
+    const delivery = {
+        ...inspectOrder('Confirmed'), schedule: '2027-03-14T02:30',
+        fulfillment_method: 'Delivery', delivery_location: '7 Garden Lane',
+    };
+    const refresh = api.fetchOrders();
+    requests[0].respond({ orders: [delivery], pagination: pagination(1, 1, 1) });
+    await refresh;
+
+    assert.match(get('#orders-body').innerHTML, /Today, Mar 14 · 2:30 AM/);
+    assert.equal(get('#order-schedule').dateTime, '2027-03-14T02:30+08:00');
+    assert.equal(get('#order-schedule').textContent, 'Today, 2:30 AM');
+    assert.match(get('#rider-draft').value, /Schedule: Today, 2:30 AM/);
+});
+
 test('low-stock link includes items at their threshold, explains zero matches, and returns to all inventory', () => {
     const { api, get, navigate } = dashboardHarness('overview');
     const items = [

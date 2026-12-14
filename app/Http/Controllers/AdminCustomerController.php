@@ -76,7 +76,7 @@ class AdminCustomerController extends Controller
                     'orders' => (int) ($stats['orders_count'] ?? 0),
                     'completed_orders' => (int) ($stats['completed_orders'] ?? 0),
                     'lifetime_value' => (int) ($stats['lifetime_value'] ?? 0),
-                    'last_order' => $customer->last_order_at?->format('M j, Y') ?? 'No order date',
+                    'last_order' => $customer->last_order_at?->setTimezone('Asia/Manila')->format('M j, Y') ?? 'No order date',
                     'notes' => $customer->notes,
                 ];
             })->values(),
