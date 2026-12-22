@@ -240,8 +240,8 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 .customer-cell strong { display: block; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .customer-cell span, .schedule-cell span { display: block; margin-block-start: 3px; color: var(--muted); font-size: 12px; }
 .amount { white-space: nowrap; font-weight: 800; }
-.order-list-panel .amount { text-align: end; font-variant-numeric: tabular-nums; }
-#orders-body .amount { color: var(--muted); font-size: 13px; font-weight: 650; }
+.order-list-panel :is(.amount, .status-cell) { text-align: center; }
+#orders-body .amount { color: var(--muted); font-size: 13px; font-weight: 650; font-variant-numeric: tabular-nums; }
 #orders-body .balance-due { color: var(--wine); font-weight: 800; }
 #orders-body .status-badge { font-size: 11px; }
 .row-open { width: 30px; height: 30px; border: 0; border-radius: 8px; display: grid; place-items: center; color: #99877f; background: transparent; }
@@ -553,6 +553,10 @@ dialog::backdrop { background: rgba(37,20,16,.57); backdrop-filter: blur(3px); }
     .data-panel td { padding: 14px 12px !important; display: table-cell !important; border-top: 1px solid #f0e8e3; text-align: left !important; }
 }
 
+@container order-list (width > 52rem) {
+    .order-list-panel :is(.amount, .status-cell) { width: 13%; }
+}
+
 @container order-list (40rem < width <= 52rem) {
     .order-list-panel :is(th, td) { padding-inline: 6px; }
     .schedule-cell strong { white-space: normal; text-wrap: balance; }
@@ -577,7 +581,6 @@ dialog::backdrop { background: rgba(37,20,16,.57); backdrop-filter: blur(3px); }
     #orders-body :is(.schedule-cell, .customer-cell) span { margin: 0; }
     #orders-body .schedule-cell strong { font-size: 18px; }
     #orders-body .order-cell { margin-block-end: 2px; }
-    #orders-body .amount { text-align: start; }
     #orders-body .amount::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: 11px; font-weight: 500; }
     #orders-body .status-cell { margin-inline-start: auto; }
     #orders-body td:last-child { display: none; }

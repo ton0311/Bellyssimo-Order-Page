@@ -196,7 +196,7 @@
                                     <th scope="col">Customer</th>
                                     <th scope="col" class="amount">Total</th>
                                     <th scope="col" class="amount">Balance due</th>
-                                    <th scope="col">Status</th>
+                                    <th scope="col" class="status-cell">Status</th>
                                     <th scope="col"><span class="sr-only">Open</span></th>
                                 </tr>
                             </thead>
