@@ -240,8 +240,9 @@ tbody tr.selected { background: #fbf0ea; box-shadow: inset 3px 0 var(--orange); 
 .customer-cell strong { display: block; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
 .customer-cell span, .schedule-cell span { display: block; margin-block-start: 3px; color: var(--muted); font-size: 12px; }
 .amount { white-space: nowrap; font-weight: 800; }
+.order-list-panel .amount { text-align: end; font-variant-numeric: tabular-nums; }
 #orders-body .amount { color: var(--muted); font-size: 13px; font-weight: 650; }
-#orders-body .amount small { display: block; margin-top: 3px; color: var(--wine); }
+#orders-body .balance-due { color: var(--wine); font-weight: 800; }
 #orders-body .status-badge { font-size: 11px; }
 .row-open { width: 30px; height: 30px; border: 0; border-radius: 8px; display: grid; place-items: center; color: #99877f; background: transparent; }
 .row-open:hover { color: var(--wine); background: var(--surface-warm); }
@@ -552,26 +553,33 @@ dialog::backdrop { background: rgba(37,20,16,.57); backdrop-filter: blur(3px); }
     .data-panel td { padding: 14px 12px !important; display: table-cell !important; border-top: 1px solid #f0e8e3; text-align: left !important; }
 }
 
+@container order-list (40rem < width <= 52rem) {
+    .order-list-panel :is(th, td) { padding-inline: 6px; }
+    .schedule-cell strong { white-space: normal; text-wrap: balance; }
+}
+
 @container order-list (max-width: 40rem) {
     .order-list-panel table { display: block; }
     .order-list-panel thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     #orders-body { display: grid; gap: 9px; padding: 12px; }
     #orders-body tr {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto;
-        gap: 6px 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
         align-items: center;
         padding: 13px 15px;
         border: 1px solid var(--line);
         border-radius: 12px;
     }
     #orders-body td { min-width: 0; padding: 0; border: 0; }
-    #orders-body :is(.schedule-cell, .order-cell, .customer-cell) { grid-column: 1 / -1; }
+    #orders-body :is(.schedule-cell, .order-cell, .customer-cell) { flex-basis: 100%; }
     #orders-body :is(.schedule-cell, .customer-cell) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 9px; }
     #orders-body :is(.schedule-cell, .customer-cell) span { margin: 0; }
     #orders-body .schedule-cell strong { font-size: 18px; }
     #orders-body .order-cell { margin-block-end: 2px; }
-    #orders-body .status-badge { display: flex; margin-inline-start: auto; }
+    #orders-body .amount { text-align: start; }
+    #orders-body .amount::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--muted); font-size: 11px; font-weight: 500; }
+    #orders-body .status-cell { margin-inline-start: auto; }
     #orders-body td:last-child { display: none; }
 }
 

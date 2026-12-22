@@ -109,14 +109,14 @@ document.addEventListener('DOMContentLoaded', () => {
     function render() {
         elements.body.innerHTML = orders.map((order) => {
             const scheduledFor = formatSchedule(order.schedule).list;
-            const balanceDue = order.status === 'Completed' && order.remaining_balance > 0
-                ? '<small>' + money.format(order.remaining_balance) + ' due</small>' : '';
+            const balanceClass = order.remaining_balance > 0 ? ' balance-due' : '';
             return '<tr data-order-id="' + escapeHtml(order.id) + '" class="' + (order.id === selectedOrderId ? 'selected' : '') + '" tabindex="0">' +
                 '<td class="schedule-cell"><strong>' + escapeHtml(scheduledFor) + '</strong><span>' + escapeHtml(order.fulfillment_method) + '</span></td>' +
                 '<td class="order-cell">' + orderItemLines(order.items) + '</td>' +
                 '<td class="customer-cell"><strong>' + escapeHtml(order.customer) + '</strong><span>' + escapeHtml(order.phone) + '</span></td>' +
-                '<td class="amount">' + money.format(order.total) + balanceDue + '</td>' +
-                '<td><span class="status-badge" data-status="' + escapeHtml(order.status) + '">' + escapeHtml(order.status) + '</span></td>' +
+                '<td class="amount" data-label="Total">' + money.format(order.total) + '</td>' +
+                '<td class="amount' + balanceClass + '" data-label="Balance due">' + money.format(order.remaining_balance) + '</td>' +
+                '<td class="status-cell"><span class="status-badge" data-status="' + escapeHtml(order.status) + '">' + escapeHtml(order.status) + '</span></td>' +
                 '<td><button class="row-open" aria-label="Open ' + escapeHtml(order.id) + '"><span class="material-symbols-rounded">chevron_right</span></button></td>' +
                 '</tr>';
         }).join('');

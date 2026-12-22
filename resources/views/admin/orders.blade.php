@@ -194,7 +194,8 @@
                                     <th scope="col">Schedule</th>
                                     <th scope="col">Order</th>
                                     <th scope="col">Customer</th>
-                                    <th scope="col">Total</th>
+                                    <th scope="col" class="amount">Total</th>
+                                    <th scope="col" class="amount">Balance due</th>
                                     <th scope="col">Status</th>
                                     <th scope="col"><span class="sr-only">Open</span></th>
                                 </tr>

@@ -279,12 +279,13 @@ for (const [hash, date] of [['orders/confirmed', 'all'], ['orders/confirmed-week
     });
 }
 
-test('every order tab includes the Manila calendar date in today’s schedule', async (t) => {
+test('every order tab shows the Manila date, order total and balance after payments and discounts', async (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-14T00:30:00+08:00') });
     const { get, requests } = dashboardHarness();
     const today = {
         id: 'TB-TODAY', customer: 'Ana', phone: '09170000001', status: 'Confirmed',
         schedule: '2026-12-14T11:00', fulfillment_method: 'Pickup', total: 2000,
+        amount_paid: 500, discount_amount: 150, remaining_balance: 1350,
         items: [{ weight: '3 kg', flavor: 'Regular' }],
     };
     const later = { ...today, id: 'TB-LATER', schedule: '2026-12-19T18:00', fulfillment_method: 'Delivery' };
@@ -298,6 +299,7 @@ test('every order tab includes the Manila calendar date in today’s schedule', 
 
         assert.match(get('#orders-body').innerHTML, /Today, Dec 14 · 11:00 AM/, filter);
         assert.match(get('#orders-body').innerHTML, /Dec 19 · 6:00 PM/, filter);
+        assert.match(get('#orders-body').innerHTML, /data-label="Total">₱2,000<\/td><td [^>]*data-label="Balance due">₱1,350<\/td>/, filter);
     }
 });
 
@@ -402,11 +404,11 @@ test('order rows lead with schedule and fulfillment, group by size and flavor, a
     const { api, get, requests } = dashboardHarness();
     const single = {
         id: 'TB-LIST-SINGLE', customer: 'Ana', phone: '09170000001', status: 'Confirmed',
-        schedule: '2030-01-15T15:45', fulfillment_method: 'Pickup', total: 2000,
+        schedule: '2030-01-15T15:45', fulfillment_method: 'Pickup', total: 2000, remaining_balance: 0,
         package: 'Barkadahan (3 kg)', items: [{ weight: '3 kg', flavor: 'Regular' }],
     };
     const mixed = {
-        ...single, id: 'TB-LIST-MIXED', fulfillment_method: 'Delivery', total: 7900,
+        ...single, id: 'TB-LIST-MIXED', fulfillment_method: 'Delivery', total: 7900, remaining_balance: 7900,
         package: '4 bellies · 5 kg + 3 kg + 5 kg + 5 kg',
         items: [
             { weight: '5 kg', flavor: 'Spicy' }, { weight: '3 kg', flavor: 'Spicy' },
@@ -423,7 +425,7 @@ test('order rows lead with schedule and fulfillment, group by size and flavor, a
     const cells = rows.map((row) => [...row.matchAll(/<td\b[^>]*>([\s\S]*?)<\/td>/g)]
         .map(([, html]) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()));
     assert.equal(cells.length, 2);
-    assert.equal(cells[0].length, 6);
+    assert.equal(cells[0].length, 7);
     assert.match(cells[0][0], /Jan/i);
     assert.match(cells[0][0], /15/);
     assert.match(cells[0][0], /3:45/i);
@@ -432,8 +434,8 @@ test('order rows lead with schedule and fulfillment, group by size and flavor, a
     assert.equal(cells[0][1], '3kg lechon belly (Regular)');
     assert.equal(cells[1][1], '2 × 5kg lechon belly (Spicy) 3kg lechon belly (Spicy) 5kg lechon belly (Regular)');
     assert.match(cells[0][2], /Ana.*09170000001/);
-    assert.match(cells[0][3], /2,000/);
-    assert.equal(cells[0][4], 'Confirmed');
+    assert.deepEqual(cells[0].slice(3, 6), ['₱2,000', '₱0', 'Confirmed']);
+    assert.deepEqual(cells[1].slice(3, 6), ['₱7,900', '₱7,900', 'Confirmed']);
     assert.doesNotMatch(cells.flat().join(' '), /TB-LIST/);
 
     const reference = rows[1].match(/data-order-id="([^"]+)"/)[1];
@@ -672,6 +674,7 @@ test('recording an additional payment sends its own method and date, and blocks 
     await submission;
     assert.equal(get('#payment-amount-paid').textContent, '₱775');
     assert.equal(get('#payment-balance').textContent, '₱1,125');
+    assert.match(get('#orders-body').innerHTML, /data-label="Balance due">₱1,125<\/td>/);
 });
 
 test('cancelled and declined orders keep their payment summary read-only', () => {
