@@ -7,6 +7,7 @@ use App\Models\Order;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
@@ -103,25 +104,29 @@ class ExpenseReport
      * Dates are inclusive Philippine calendar dates. The expense page can reuse
      * its category totals instead of querying the same expenses twice.
      *
-     * @return array{sales_cents: int, expenses_cents: int, profit_cents: int, balance_cents: int, completed_count: int, margin_percent: float|null}
+     * @return array{sales_cents: int, expenses_cents: int, profit_cents: int, balance_cents: int, completed_count: int, historical_count: int, historical_cents: int, margin_percent: float|null}
      */
     public function summary(CarbonImmutable $start, CarbonImmutable $end, ?int $expensesCents = null): array
     {
         $orders = $this->completedSales($start, $end)->first();
+        $history = $this->historicalSales($start, $end)?->first();
+        $historicalCents = (int) ($history->historical_cents ?? 0);
         $expensesCents ??= (int) $this->expensesBetween($start, $end)->sum('amount_cents');
 
         return [
-            ...$this->profitSummary((int) $orders->sales * 100, $expensesCents),
+            ...$this->profitSummary((int) $orders->sales * 100 + $historicalCents, $expensesCents),
             'balance_cents' => (int) $orders->balance * 100,
             'completed_count' => (int) $orders->completed_count,
+            'historical_count' => (int) ($history->historical_count ?? 0),
+            'historical_cents' => $historicalCents,
         ];
     }
 
     /**
      * Group the same completed orders used in Reports. Convert UTC timestamps
-     * before grouping, while legacy preferred dates are already Philippine dates.
+     * before grouping. Legacy preferred dates and imported sale dates are local.
      *
-     * @return array{start: CarbonImmutable, monthly_sales_cents: array<string, int>, balance_cents: int, completed_count: int}
+     * @return array{start: CarbonImmutable, monthly_sales_cents: array<string, int>, balance_cents: int, completed_count: int, historical_count: int, historical_cents: int}
      */
     public function orderTracker(CarbonImmutable $today): array
     {
@@ -132,16 +137,40 @@ class ExpenseReport
         $months = $orders->selectRaw("SUBSTR({$localDay}, 1, 7) AS sales_month, MIN({$localDay}) AS first_day")
             ->groupBy('sales_month')
             ->get();
+        $history = $this->historicalSales(null, $today)
+            ?->selectRaw('SUBSTR(sold_on, 1, 7) AS sales_month, MIN(sold_on) AS first_day')
+            ->groupBy('sales_month')
+            ->get() ?? collect();
+
+        $monthlySales = $months->mapWithKeys(fn (object $month): array => [$month->sales_month => (int) $month->sales * 100])->all();
+        foreach ($history as $month) {
+            $key = $month->sales_month;
+            $monthlySales[$key] = ($monthlySales[$key] ?? 0) + (int) $month->historical_cents;
+        }
 
         $firstExpense = Expense::query()->where('spent_on', '<', $today->addDay()->toDateString())->min('spent_on');
-        $first = collect([$firstExpense, $months->min('first_day')])->filter()->min();
+        $first = collect([$firstExpense, $months->min('first_day'), $history->min('first_day')])->filter()->min();
 
         return [
             'start' => $first ? CarbonImmutable::parse($first, 'Asia/Manila')->startOfDay() : $today->startOfMonth(),
-            'monthly_sales_cents' => $months->mapWithKeys(fn (object $month): array => [$month->sales_month => (int) $month->sales * 100])->all(),
+            'monthly_sales_cents' => $monthlySales,
             'balance_cents' => (int) $months->sum('balance') * 100,
             'completed_count' => (int) $months->sum('completed_count'),
+            'historical_count' => (int) $history->sum('historical_count'),
+            'historical_cents' => (int) $history->sum('historical_cents'),
         ];
+    }
+
+    private function historicalSales(?CarbonImmutable $start, CarbonImmutable $end): ?QueryBuilder
+    {
+        if (! Schema::hasTable('historical_sales')) {
+            return null;
+        }
+
+        return DB::table('historical_sales')
+            ->when($start, fn (QueryBuilder $sales) => $sales->where('sold_on', '>=', $start->toDateString()))
+            ->where('sold_on', '<', $end->addDay()->toDateString())
+            ->selectRaw('COUNT(*) AS historical_count, SUM(amount_cents) AS historical_cents');
     }
 
     private function completedSales(?CarbonImmutable $start, CarbonImmutable $end): QueryBuilder

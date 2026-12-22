@@ -78,8 +78,14 @@ class AdminExpenseReportController extends Controller
                 ...$report->profitSummary(array_sum($monthlySales), $spent, precision: 2),
                 'balance_cents' => $live['balance_cents'],
                 'completed_count' => $live['completed_count'],
+                'historical_count' => $live['historical_count'],
+                'historical_cents' => $live['historical_cents'],
             ],
-            $tracker !== null => $report->profitSummary($tracker['sales_cents'], $spent, precision: 2),
+            $tracker !== null => [
+                ...$report->profitSummary($tracker['sales_cents'], $spent, precision: 2),
+                'historical_count' => 0,
+                'historical_cents' => 0,
+            ],
             default => $report->summary($start, $end, $spent),
         };
 

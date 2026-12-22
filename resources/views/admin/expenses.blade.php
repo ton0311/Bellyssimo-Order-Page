@@ -105,6 +105,9 @@
             @if ($errors->any())
                 <p role="alert" class="expense-error">{{ $errors->first() }}</p>
             @endif
+            @if (session('historical_import'))
+                <p role="status" class="profit-basis">{{ session('historical_import') }}</p>
+            @endif
 
             <section class="finance-metrics" aria-label="Financial summary for {{ $rangeLabel }}">
                 <article>
@@ -113,7 +116,12 @@
                     @if ($tracker)
                         <p>{{ $tracker['sales_count'] }} {{ Str::plural('sale', $tracker['sales_count']) }} included</p>
                     @else
-                        <p>{{ $summary['completed_count'] }} completed {{ Str::plural('order', $summary['completed_count']) }}</p>
+                        <p>
+                            {{ $summary['completed_count'] }} completed {{ Str::plural('order', $summary['completed_count']) }}
+                            @if ($summary['historical_count'])
+                                · {{ $summary['historical_count'] }} imported {{ Str::plural('sale', $summary['historical_count']) }}
+                            @endif
+                        </p>
                     @endif
                 </article>
                 <article>
@@ -155,8 +163,16 @@
                     This local preview uses a snapshot of Bellyssimo Tracker sales minus the expenses below. It excludes local orders and does not sync automatically.
                 </p>
             @else
-                <p class="profit-basis">Profit is sales after discounts minus logged expenses. Sales count on the completion date. Deposits on unfinished orders are excluded.
-                    @if ($period !== 'tracker')
+                <p class="profit-basis">
+                    @if ($summary['historical_count'])
+                        Revenue includes <strong>{{ $money($summary['sales_cents'] - $summary['historical_cents']) }}</strong> from completed orders after discounts and <strong>{{ $money($summary['historical_cents']) }}</strong> from imported sales on their original sale dates.
+                        Profit is revenue minus logged expenses.
+                    @else
+                        Profit is sales after discounts minus logged expenses. Sales count on the completion date. Deposits on unfinished orders are excluded.
+                    @endif
+                    @if ($period === 'tracker')
+                        <a href="{{ route('admin.historical-sales.index') }}">Import past sales</a>
+                    @else
                         <a href="{{ route('admin.expenses.index', ['period' => 'tracker']) }}">View monthly breakdown</a>
                     @endif
                 </p>

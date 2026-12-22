@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminCustomerController;
 use App\Http\Controllers\AdminExpenseController;
 use App\Http\Controllers\AdminExpenseImportController;
 use App\Http\Controllers\AdminExpenseReportController;
+use App\Http\Controllers\AdminHistoricalSaleController;
 use App\Http\Controllers\AdminInventoryController;
 use App\Http\Controllers\AdminOrderController;
 use App\Http\Controllers\AdminOrderNotificationController;
@@ -56,6 +57,11 @@ Route::middleware('admin.auth')->group(function (): void {
     Route::get('/admin/dashboard/summary', [AdminOrderController::class, 'summary'])->name('admin.dashboard.summary');
     Route::get('/admin/reports/data', [AdminOrderController::class, 'reports'])->name('admin.reports.data');
     Route::get('/admin/expenses', AdminExpenseReportController::class)->name('admin.expenses.index');
+    Route::prefix('admin/expenses/sales')->name('admin.historical-sales.')->controller(AdminHistoricalSaleController::class)->group(function (): void {
+        Route::get('/', 'index')->name('index');
+        Route::post('/preview', 'preview')->name('preview');
+        Route::post('/', 'store')->name('store');
+    });
     Route::post('/admin/expenses/setup', [AdminExpenseController::class, 'setup'])
         ->middleware('throttle:3,1')->name('admin.expenses.setup');
     Route::post('/admin/expenses', [AdminExpenseController::class, 'store'])->name('admin.expenses.store');

@@ -70,7 +70,7 @@ class ExpenseSheetParser
      *
      * @return Generator<int, list<string>>
      */
-    private function records(string $text): Generator
+    public function records(string $text): Generator
     {
         $text = Str::chopStart($text, "\u{FEFF}");
         $text = str_replace(["\r\n", "\r"], "\n", $text)."\n";
@@ -163,7 +163,7 @@ class ExpenseSheetParser
         return ['row' => $row, 'input' => $input, 'error' => $error];
     }
 
-    private function date(string $value, string $dateOrder): ?string
+    public function date(string $value, string $dateOrder): ?string
     {
         $format = match (true) {
             (bool) preg_match('/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $value) => 'Y-m-d',
