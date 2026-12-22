@@ -223,7 +223,10 @@
                     <div id="inspector-content" hidden>
                         <div class="inspector-head">
                             <div>
-                                <span class="status-badge" id="inspector-status"></span>
+                                <div class="inspector-status-row">
+                                    <span class="status-badge" id="inspector-status"></span>
+                                    <button class="secondary-button" type="button" id="edit-status" aria-haspopup="dialog"><span class="material-symbols-rounded" aria-hidden="true">edit</span>Edit status</button>
+                                </div>
                                 <h2><time id="order-schedule"></time></h2>
                                 <p><span id="inspector-id"></span> · <span id="inspector-created"></span></p>
                             </div>
@@ -397,6 +400,33 @@
             </div>
             <p class="manual-order-error" id="manual-order-error" role="alert"></p>
             <div class="dialog-actions"><button class="secondary-button" type="button" id="cancel-dialog">Cancel</button><button class="primary-button" type="submit">Add order</button></div>
+        </form>
+    </dialog>
+
+    <dialog id="edit-status-dialog" aria-labelledby="edit-status-title" aria-describedby="edit-status-reference edit-status-note">
+        <form id="edit-status-form" method="dialog" aria-labelledby="edit-status-title">
+            <div class="dialog-head">
+                <div>
+                    <h2 id="edit-status-title">Edit order status</h2>
+                    <p id="edit-status-reference"></p>
+                </div>
+            </div>
+            <fieldset id="status-choices">
+                <legend class="sr-only">Order status</legend>
+                @foreach ($dashboard['status_counts'] as $status => $count)
+                    <label>
+                        <input type="radio" name="status" value="{{ $status }}" required>
+                        <span class="status-badge" data-status="{{ $status }}">{{ $status }}</span>
+                        <small>Current</small>
+                    </label>
+                @endforeach
+            </fieldset>
+            <p id="edit-status-note">Payments and discounts stay the same. No customer email will be sent.</p>
+            <p id="edit-status-error" role="alert"></p>
+            <div class="dialog-actions">
+                <button class="secondary-button" type="button" id="cancel-status">Cancel</button>
+                <button class="primary-button" type="submit" id="save-status" disabled>Save status</button>
+            </div>
         </form>
     </dialog>
 

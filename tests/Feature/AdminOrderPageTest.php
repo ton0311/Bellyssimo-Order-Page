@@ -332,6 +332,92 @@ class AdminOrderPageTest extends TestCase
         ]);
     }
 
+    #[TestWith(['Completed', 'Confirmed'])]
+    #[TestWith(['Cancelled', 'Pending confirmation'])]
+    #[TestWith(['Declined', 'Completed'])]
+    #[TestWith(['Pending confirmation', 'Cancelled'])]
+    #[TestWith(['Confirmed', 'Declined'])]
+    public function test_status_corrections_are_audited_without_changing_receipts_or_sending_emails(string $from, string $to): void
+    {
+        Bus::fake([SendOrderEmail::class]);
+        $this->freezeSecond();
+        $order = Order::factory()->create([
+            'status' => $from, 'email' => 'customer@example.com', 'payment_method' => 'GCash',
+            'amount_paid' => 500, 'discount_amount' => 200,
+            'payment_status' => $from === 'Completed' ? Order::BALANCE_DUE : 'Deposit received',
+            'completed_at' => $from === 'Completed' ? now()->subDay() : null,
+        ]);
+
+        $response = $this->patchJson(route('admin.orders.status', $order), [
+            'correction' => true, 'expected_status' => $from, 'status' => $to,
+        ]);
+
+        $response->assertOk()->assertJsonPaths([
+            'order.status' => $to, 'order.payment' => 'Deposit received', 'order.amount_paid' => 500,
+            'order.discount_amount' => 200, 'order.remaining_balance' => 1300,
+        ]);
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id, 'status' => $to, 'amount_paid' => 500, 'discount_amount' => 200,
+            'payment_status' => $to === 'Completed' ? Order::BALANCE_DUE : 'Deposit received',
+            'completed_at' => $to === 'Completed' ? now() : null,
+        ]);
+        $audit = $order->audits()->where('event', 'status_updated')->sole();
+        $this->assertSame($from, $audit->before_values['status']);
+        $this->assertSame($to, $audit->after_values['status']);
+        Bus::assertNotDispatched(SendOrderEmail::class);
+    }
+
+    public function test_status_correction_preserves_a_legacy_settlement_even_if_only_the_deposit_was_stored(): void
+    {
+        $order = Order::factory()->create([
+            'status' => 'Completed', 'payment_status' => 'Paid', 'amount_paid' => 500, 'discount_amount' => 200,
+        ]);
+
+        $response = $this->patchJson(route('admin.orders.status', $order), [
+            'correction' => true, 'expected_status' => 'Completed', 'status' => 'Confirmed',
+        ]);
+
+        $response->assertOk()->assertJsonPaths([
+            'order.payment' => 'Paid', 'order.amount_paid' => 1800, 'order.remaining_balance' => 0,
+        ]);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Confirmed', 'amount_paid' => 1800, 'discount_amount' => 200]);
+    }
+
+    #[TestWith([[], ['expected_status']])]
+    #[TestWith([['expected_status' => 'Confirmed', 'correction' => 'yes'], ['correction']])]
+    #[TestWith([['expected_status' => 'Confirmed', 'amount_paid' => 1000, 'balance_action' => 'discount'], ['amount_paid', 'balance_action']])]
+    #[TestWith([['expected_status' => 'Confirmed', 'discount_amount' => 500, 'payment_status' => 'Paid'], ['discount_amount', 'payment_status']])]
+    #[TestWith([['expected_status' => 'Confirmed', 'status' => 'Completed with balance'], ['status']])]
+    public function test_invalid_status_corrections_return_422_and_leave_the_order_unchanged(array $fields, array $errors): void
+    {
+        Bus::fake([SendOrderEmail::class]);
+        $order = Order::factory()->create(['status' => 'Confirmed', 'email' => 'customer@example.com']);
+
+        $response = $this->patchJson(route('admin.orders.status', $order), [
+            'correction' => true, 'status' => 'Completed', ...$fields,
+        ]);
+
+        $response->assertUnprocessable()->assertJsonValidationErrors($errors);
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Confirmed', 'amount_paid' => 0, 'completed_at' => null]);
+        $this->assertDatabaseMissing('order_audits', ['order_id' => $order->id]);
+        Bus::assertNotDispatched(SendOrderEmail::class);
+    }
+
+    public function test_stale_status_correction_returns_409_and_preserves_the_newer_status(): void
+    {
+        Bus::fake([SendOrderEmail::class]);
+        $order = Order::factory()->create(['status' => 'Cancelled', 'email' => 'customer@example.com']);
+
+        $response = $this->patchJson(route('admin.orders.status', $order), [
+            'correction' => true, 'expected_status' => 'Completed', 'status' => 'Confirmed',
+        ]);
+
+        $response->assertConflict();
+        $this->assertDatabaseHas('orders', ['id' => $order->id, 'status' => 'Cancelled']);
+        $this->assertDatabaseMissing('order_audits', ['order_id' => $order->id]);
+        Bus::assertNotDispatched(SendOrderEmail::class);
+    }
+
     public function test_admin_order_details_show_the_current_barkadahan_name_for_historical_bookings(): void
     {
         $items = Order::factory()->make()->items;

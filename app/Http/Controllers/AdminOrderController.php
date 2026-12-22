@@ -360,9 +360,10 @@ class AdminOrderController extends Controller
                     $discount = $balanceAction === 'keep_due' ? 0 : $order->order_total - (int) $amountPaid;
                 }
                 $updates += $this->paymentValues($status, $order->order_total, (int) ($amountPaid ?? $order->amountReceived()), $discount);
-                $updates['completed_at'] = $order->completed_at ?? now();
+                $updates['completed_at'] = now();
             } elseif ($previousStatus === 'Completed') {
                 $updates += $this->paymentValues($status, $order->order_total, $order->amountReceived(), (int) $order->discount_amount);
+                $updates['completed_at'] = null;
             }
 
             $order->update($updates);
@@ -383,7 +384,7 @@ class AdminOrderController extends Controller
             default => [],
         };
 
-        if ($previousStatus !== $status && $order->email && $emailKinds !== []) {
+        if (! $request->boolean('correction') && $previousStatus !== $status && $order->email && $emailKinds !== []) {
             $transition = hash('sha256', $previousStatus.'|'.$status.'|'.$order->updated_at?->toISOString());
 
             foreach ($emailKinds as $emailKind) {

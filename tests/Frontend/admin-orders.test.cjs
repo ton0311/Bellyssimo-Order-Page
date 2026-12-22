@@ -128,6 +128,12 @@ function adminPageHarness() {
 
 function dashboardHarness(initialHash = '') {
     const { context, get, requests, statusActions, windowListeners } = adminPageHarness();
+    const choices = ['Pending confirmation', 'Confirmed', 'Completed', 'Declined', 'Cancelled'].map((value) => ({ value }));
+    Object.defineProperty(choices, 'value', {
+        get() { return choices.find((option) => option.checked)?.value; },
+        set(value) { choices.forEach((option) => { option.checked = option.value === value; }); },
+    });
+    get('#edit-status-form').elements = { status: choices };
     context.window.location.hash = initialHash;
     vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../../public/js/admin-payments.js'), 'utf8'), context);
     let source = fs.readFileSync(path.join(__dirname, '../../public/js/admin-orders.js'), 'utf8');
@@ -520,6 +526,77 @@ test('order selection shows only the actions for its current status', () => {
         const visible = get('#order-status-actions').hidden ? [] : Object.keys(statusActions).filter((key) => !statusActions[key].hidden);
         assert.deepEqual(visible, targets, status);
     }
+});
+
+test('editing any order starts on its current status and cancel discards the choice', () => {
+    const { get, inspectOrder, requests } = dashboardHarness();
+    const form = get('#edit-status-form');
+    for (const status of ['Completed', 'Cancelled', 'Declined', 'Confirmed', 'Pending confirmation']) {
+        inspectOrder(status);
+        assert.equal(get('#edit-status').disabled, false);
+        get('#edit-status').listeners.click();
+        assert.equal(get('#edit-status-dialog').open, true);
+        assert.equal(form.elements.status.value, status);
+        assert.equal(get('#save-status').disabled, true);
+        form.listeners.submit({ preventDefault() {} });
+        form.elements.status.value = status === 'Confirmed' ? 'Cancelled' : 'Confirmed';
+        form.listeners.change();
+        assert.equal(get('#save-status').disabled, false);
+        get('#cancel-status').listeners.click();
+        assert.equal(get('#edit-status-dialog').open, false);
+    }
+    assert.equal(requests.length, 0);
+});
+
+test('reopening a completed order saves the correction once and refreshes the filtered dashboard', async () => {
+    const { get, inspectOrder, requests, api } = dashboardHarness();
+    const order = inspectOrder('Completed', 'Completed with balance');
+    get('#edit-status').listeners.click();
+    const form = get('#edit-status-form');
+    form.elements.status.value = 'Confirmed';
+    form.listeners.change();
+    const update = form.listeners.submit({ preventDefault() {} });
+    form.listeners.submit({ preventDefault() {} });
+    assert.equal(requests.length, 1);
+    assert.equal(get('#save-status').disabled, true);
+    assert.equal(requests[0].url, 'https://example.test/orders/1/status');
+    assert.deepEqual(JSON.parse(requests[0].options.body), { status: 'Confirmed', expected_status: 'Completed', correction: true });
+    requests[0].respond({ order: { ...order, status: 'Confirmed' }, message: 'Order status updated.' });
+    await settle();
+    assert.equal(get('#edit-status-dialog').open, false);
+    assert.equal(new URL(requests[1].url).searchParams.get('status'), 'Completed with balance');
+    requests[1].respond({ orders: [], pagination: pagination() });
+    await settle();
+    assert.equal(new URL(requests[2].url).pathname, '/summary');
+    requests[2].respond({ dashboard: { monthly: [], status_counts: {} }, customer_count: 1, inventory_count: 0 });
+    await update;
+    assert.equal(api.state().orders.length, 0);
+});
+
+test('a failed correction keeps the choice for retry and a stale retry reloads the current status', async () => {
+    const { get, inspectOrder, requests } = dashboardHarness();
+    const order = inspectOrder('Cancelled');
+    get('#edit-status').listeners.click();
+    const form = get('#edit-status-form');
+    form.elements.status.value = 'Pending confirmation';
+    form.listeners.change();
+    const first = form.listeners.submit({ preventDefault() {} });
+    requests[0].respond({ message: 'Please retry' }, 503);
+    await first;
+    assert.equal(get('#edit-status-error').textContent, 'Please retry');
+    assert.equal(get('#edit-status-dialog').open, true);
+    assert.equal(get('#save-status').disabled, false);
+    assert.equal(form.elements.status.value, 'Pending confirmation');
+    const retry = form.listeners.submit({ preventDefault() {} });
+    requests[1].respond({ message: 'Order already updated' }, 409);
+    await settle();
+    assert.equal(get('#edit-status-dialog').open, false);
+    requests[2].respond({ orders: [{ ...order, status: 'Confirmed' }], pagination: pagination(1, 1, 1) });
+    await settle();
+    requests[3].respond({ dashboard: { monthly: [], status_counts: {} }, customer_count: 1, inventory_count: 0 });
+    await retry;
+    assert.equal(get('#inspector-status').textContent, 'Confirmed');
+    assert.equal(get('#toast-message').textContent, 'Order already updated');
 });
 
 test('the rider draft contains only the route, customer contact, and schedule', () => {

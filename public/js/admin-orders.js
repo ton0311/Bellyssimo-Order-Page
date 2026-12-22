@@ -605,7 +605,7 @@ Schedule: ${formattedSchedule}`;
             await refreshSummary();
         },
         async onError(error) {
-            if (error.status === 409) {
+            if (error.status === 409 || error.status === 404) {
                 await fetchOrders(ordersPagination.current_page);
                 await refreshSummary();
             }
