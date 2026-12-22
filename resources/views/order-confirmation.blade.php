@@ -1,9 +1,10 @@
 @php
     $isDelivery = $order['fulfillment'] === 'Delivery';
+    $displayTotal = '₱'.number_format($order['order_total']).($isDelivery ? ' + fee' : '');
 @endphp
 
 <!DOCTYPE html>
-<html class="scroll-smooth" lang="en">
+<html class="scroll-smooth scroll-pt-24 scroll-pb-[calc(9rem+env(safe-area-inset-bottom))] sm:scroll-pb-28" lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -141,7 +142,7 @@
                     <div class="my-6 h-px bg-white/15"></div>
                     <div class="flex items-end justify-between gap-4">
                         <span class="font-bold">Total payment</span>
-                        <span class="text-right font-display text-2xl font-extrabold text-gold">₱{{ number_format($order['order_total']) }}{{ $isDelivery ? ' + fee' : '' }}</span>
+                        <span class="text-right font-display text-2xl font-extrabold text-gold">{{ $displayTotal }}</span>
                     </div>
                     <p class="mt-3 text-xs leading-5 text-white/65">
                         @if ($order['payment_method'] === 'GCash')
@@ -150,21 +151,27 @@
                             Cash payment is arranged after confirmation and collected at the confirmed pickup or delivery hand-off.
                         @endif
                     </p>
-
-                    <form class="mt-7" method="POST" action="{{ route('order.place') }}">
-                        @csrf
-                        <button class="flex w-full items-center justify-center gap-2 rounded-xl bg-gold px-5 py-4 font-extrabold text-wine shadow-lg transition hover:bg-white focus:outline-none focus:ring-4 focus:ring-white/30" type="submit">
-                            <span aria-hidden="true" class="material-symbols-outlined">send</span>
-                            Place Booking Request
-                        </button>
-                    </form>
-                    <a class="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-white/25 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-white/10" href="{{ route('order', ['edit' => 1]) }}">
-                        <span aria-hidden="true" class="material-symbols-outlined text-lg">edit</span>
-                        Edit Order Details
-                    </a>
                 </div>
             </aside>
         </section>
+
+        <form class="no-print sticky bottom-0 z-40 border-t border-wine/10 bg-white pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(91,13,7,0.09)] sm:pt-3" method="POST" action="{{ route('order.place') }}">
+            @csrf
+            <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 md:gap-x-8 md:px-8 lg:px-14">
+                <p class="flex flex-wrap items-center gap-x-2 text-sm font-bold text-muted sm:mr-auto">
+                    Total
+                    <span class="font-display text-lg font-extrabold text-wine sm:text-2xl">{{ $displayTotal }}</span>
+                </p>
+                <a class="inline-flex min-h-11 items-center gap-1.5 rounded-lg text-sm font-bold text-rust hover:underline focus-visible:outline-2 focus-visible:outline-offset-2" href="{{ route('order', ['edit' => 1]) }}">
+                    <span aria-hidden="true" class="material-symbols-outlined text-lg">edit</span>
+                    <span>Edit Order<span class="hidden md:inline"> Details</span></span>
+                </a>
+                <button class="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#137447] px-4 py-4 font-extrabold text-white shadow-md transition-colors hover:bg-[#0e5b37] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[#137447] active:bg-[#0b492e] sm:w-auto lg:min-w-80" type="submit">
+                    <span aria-hidden="true" class="material-symbols-outlined">check</span>
+                    Confirm Booking Request
+                </button>
+            </div>
+        </form>
     </main>
 
     <footer class="bg-blush px-4 py-10 text-center md:px-8">

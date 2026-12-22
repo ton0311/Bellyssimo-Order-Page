@@ -145,7 +145,7 @@ class OrderControllerTest extends TestCase
                     && $order['email'] === 'juan@example.com';
             });
 
-        $this->get(route('order.confirmation'))
+        $review = $this->get(route('order.confirmation'))
             ->assertOk()
             ->assertViewIs('order-confirmation')
             ->assertSee('Confirm Your Booking Request')
@@ -164,8 +164,16 @@ class OrderControllerTest extends TestCase
             ->assertSee('juan@example.com')
             ->assertSee('Bañadero, Ozamiz')
             ->assertSee('href="https://maps.app.goo.gl/ce2yt66mQ76UZpc49"', false)
-            ->assertSee('Place Booking Request')
-            ->assertSee('action="'.route('order.place').'"', false);
+            ->assertDontSee('Place Booking Request')
+            ->assertSee('href="'.route('order', ['edit' => 1]).'"', false);
+
+        $document = new DOMDocument;
+        $document->loadHTML($review->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new DOMXPath($document);
+        $form = '//form[@method="POST" and @action="'.route('order.place').'"]';
+        $buttons = $xpath->query($form.'//button[@type="submit"]');
+        $this->assertCount(1, $buttons);
+        $this->assertStringContainsString('Confirm Booking Request', $xpath->evaluate('normalize-space(.)', $buttons->item(0)));
     }
 
     public function test_placing_reviewed_order_redirects_to_thank_you_page(): void
