@@ -34,6 +34,7 @@
                 <a href="#customers" data-section-link="customers"><span class="material-symbols-rounded">group</span>Customers</a>
                 <p>Manage</p>
                 <a href="#reports" data-section-link="reports"><span class="material-symbols-rounded">monitoring</span>Reports</a>
+                <x-expense-navigation />
                 <a href="{{ route('admin.notifications.edit') }}"><span class="material-symbols-rounded">notifications_active</span>Email alerts</a>
                 <a href="{{ route('admin.password.edit') }}"><span class="material-symbols-rounded">lock</span>Change password</a>
             </nav>
@@ -352,6 +353,13 @@
                     <article class="metric-card"><div><span class="material-symbols-rounded">task_alt</span><small>Fulfilled</small></div><strong id="report-completed">{{ $dashboard['completed'] }}</strong><p>Completed orders</p></article>
                     <article class="metric-card"><div><span class="material-symbols-rounded">receipt</span><small>Average</small></div><strong id="report-average-order">₱{{ number_format($dashboard['average_order']) }}</strong><p>Completed order value</p></article>
                 </div>
+                <a class="monthly-profit" href="{{ route('admin.expenses.index') }}">
+                    <span><strong>Profit this month</strong><small>Based on completed orders</small></span>
+                    <span>Revenue<strong id="report-earned">—</strong></span>
+                    <span>Expenses<strong id="report-spent">—</strong></span>
+                    <span>Estimated net profit<strong id="report-profit">—</strong></span>
+                    <span>View expenses <span class="material-symbols-rounded" aria-hidden="true">chevron_right</span></span>
+                </a>
                 <div class="dashboard-grid reports-grid">
                     <article class="dashboard-card chart-card wide-card">
                         <div class="card-title"><div><p class="eyebrow">Six-month view</p><h2>Collections by booking month</h2></div><span class="report-note">Cash + GCash</span></div>

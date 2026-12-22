@@ -346,15 +346,30 @@ test('low-stock link includes items at their threshold, explains zero matches, a
 });
 
 test('monthly collections link shows Reports and focuses its monthly summary', async () => {
-    const { document, get, requests } = dashboardHarness('reports/month-collections');
+    const { document, get, requests, windowListeners } = dashboardHarness('reports/month-collections');
     const month = get('#monthly-collections');
     assert.equal(get('#reports').hidden, false);
     assert.equal(get('#overview').hidden, true);
     assert.equal(document.activeElement, month);
     assert.equal(month.scrollOptions.block, 'start');
     assert.equal(requests[0].url, 'https://example.test/reports');
-    requests[0].respond({ package_mix: [] });
+    requests[0].respond({
+        month_finances: { sales_cents: 250000, expenses_cents: 44525, profit_cents: 205475 },
+        package_mix: [],
+    });
     await settle();
+    assert.equal(get('#report-earned').textContent, '₱2,500.00');
+    assert.equal(get('#report-spent').textContent, '₱445.25');
+    assert.equal(get('#report-profit').textContent, '₱2,054.75');
+
+    windowListeners.pageshow({ persisted: true });
+    assert.equal(requests[1].url, 'https://example.test/reports');
+    requests[1].respond({
+        month_finances: { sales_cents: 250000, expenses_cents: 50000, profit_cents: 200000 },
+        package_mix: [],
+    });
+    await settle();
+    assert.equal(get('#report-profit').textContent, '₱2,000.00');
 });
 
 test('Orders sidebar and table filters share selection, counts, and the current search', async () => {

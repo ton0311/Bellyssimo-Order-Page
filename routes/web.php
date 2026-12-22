@@ -3,6 +3,9 @@
 use App\Http\Controllers\AboutController;
 use App\Http\Controllers\AdminAuthController;
 use App\Http\Controllers\AdminCustomerController;
+use App\Http\Controllers\AdminExpenseController;
+use App\Http\Controllers\AdminExpenseImportController;
+use App\Http\Controllers\AdminExpenseReportController;
 use App\Http\Controllers\AdminInventoryController;
 use App\Http\Controllers\AdminOrderController;
 use App\Http\Controllers\AdminOrderNotificationController;
@@ -52,6 +55,15 @@ Route::middleware('admin.auth')->group(function (): void {
     Route::get('/admin/orders/export', [AdminOrderController::class, 'export'])->name('admin.orders.export');
     Route::get('/admin/dashboard/summary', [AdminOrderController::class, 'summary'])->name('admin.dashboard.summary');
     Route::get('/admin/reports/data', [AdminOrderController::class, 'reports'])->name('admin.reports.data');
+    Route::get('/admin/expenses', AdminExpenseReportController::class)->name('admin.expenses.index');
+    Route::post('/admin/expenses/setup', [AdminExpenseController::class, 'setup'])
+        ->middleware('throttle:3,1')->name('admin.expenses.setup');
+    Route::post('/admin/expenses', [AdminExpenseController::class, 'store'])->name('admin.expenses.store');
+    Route::post('/admin/expenses/import/preview', [AdminExpenseImportController::class, 'preview'])
+        ->middleware('throttle:30,1')->name('admin.expenses.import.preview');
+    Route::post('/admin/expenses/import', [AdminExpenseImportController::class, 'store'])->name('admin.expenses.import.store');
+    Route::patch('/admin/expenses/{expense}', [AdminExpenseController::class, 'update'])->name('admin.expenses.update');
+    Route::delete('/admin/expenses/{expense}', [AdminExpenseController::class, 'destroy'])->name('admin.expenses.destroy');
     Route::get('/admin/customers/data', [AdminCustomerController::class, 'index'])->name('admin.customers.data');
     Route::post('/admin/orders', [AdminOrderController::class, 'store'])->name('admin.orders.store');
     Route::patch('/admin/orders/{order}', [AdminOrderController::class, 'update'])->name('admin.orders.update');

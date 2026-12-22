@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let customerSearchTimer = null;
     let ordersRequestId = 0;
     let customersRequestId = 0;
-    const inventoryMoney = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const preciseMoney = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const chartMoney = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
     const elements = {
@@ -206,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     async function refreshSummary() {
+        reportsLoaded = false;
         try {
             const payload = await jsonRequest(config.summaryUrl);
             dashboard = payload.dashboard;
@@ -260,8 +261,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function loadReports() {
         if (reportsLoaded) return;
+        const figures = { 'report-earned': 'sales_cents', 'report-spent': 'expenses_cents', 'report-profit': 'profit_cents' };
+        for (const id of Object.keys(figures)) document.querySelector('#' + id).textContent = '—';
         try {
             const payload = await jsonRequest(config.reportsDataUrl);
+            if (payload.month_finances) {
+                for (const [id, field] of Object.entries(figures)) {
+                    document.querySelector('#' + id).textContent = preciseMoney.format(payload.month_finances[field] / 100);
+                }
+            }
             document.querySelector('#package-mix').innerHTML = payload.package_mix.map((item) =>
                 '<div><span>' + escapeHtml(item.weight) + '</span><i><b style="width:' + item.width + '%"></b></i><strong>' + item.count + '</strong></div>'
             ).join('');
@@ -290,7 +298,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const threshold = Number(item.low_stock_threshold).toLocaleString('en-PH', { maximumFractionDigits: 2 });
                 return '<tr><td><strong>' + escapeHtml(item.name) + '</strong>' + (item.notes ? '<span class="cell-note">' + escapeHtml(item.notes) + '</span>' : '') + '</td>' +
                     '<td>' + escapeHtml(item.category) + '</td><td class="amount">' + quantity + ' ' + escapeHtml(item.unit) + '</td>' +
-                    '<td>' + threshold + ' ' + escapeHtml(item.unit) + '</td><td>' + (item.unit_cost === null ? '-' : inventoryMoney.format(item.unit_cost)) + '</td>' +
+                    '<td>' + threshold + ' ' + escapeHtml(item.unit) + '</td><td>' + (item.unit_cost === null ? '-' : preciseMoney.format(item.unit_cost)) + '</td>' +
                     '<td><span class="stock-badge ' + (isLow ? 'low' : 'good') + '">' + (isLow ? 'Low stock' : 'In stock') + '</span></td>' +
                     '<td><button class="row-action" data-inventory-edit="' + item.id + '"><span class="material-symbols-rounded">edit</span>Edit</button></td></tr>';
             }).join('')
@@ -861,6 +869,11 @@ Schedule: ${formattedSchedule}`;
     }
 
     window.addEventListener('hashchange', showSection);
+    window.addEventListener('pageshow', (event) => {
+        if (!event.persisted) return;
+        reportsLoaded = false;
+        if (currentSection === 'reports') loadReports();
+    });
 
     const inventoryDialogTitle = document.querySelector('#inventory-dialog-title');
     function openInventoryDialog(item = null) {

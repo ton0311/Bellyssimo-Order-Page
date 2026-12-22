@@ -11,6 +11,7 @@ use App\Models\Customer;
 use App\Models\InventoryItem;
 use App\Models\Order;
 use App\Models\OrderAudit;
+use App\Services\ExpenseReport;
 use App\Services\OrderAuditLogger;
 use App\Services\OrderEmailService;
 use Carbon\CarbonImmutable;
@@ -151,8 +152,9 @@ class AdminOrderController extends Controller
         ]);
     }
 
-    public function reports(): JsonResponse
+    public function reports(ExpenseReport $expenses): JsonResponse
     {
+        $today = CarbonImmutable::today('Asia/Manila');
         $packageMix = ['3 kg' => 0, '4 kg' => 0, '5 kg' => 0];
 
         Order::query()
@@ -173,6 +175,7 @@ class AdminOrderController extends Controller
         $packageMax = max(1, ...array_values($packageMix));
 
         return response()->json([
+            'month_finances' => $expenses->ready() ? $expenses->summary($today->startOfMonth(), $today->endOfMonth()) : null,
             'package_mix' => collect($packageMix)->map(
                 fn (int $count, string $weight): array => [
                     'weight' => $weight,

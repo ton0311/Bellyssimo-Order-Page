@@ -13,6 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Preserve sheet row numbers and blank cells between preview and import.
+        $middleware->trimStrings(except: ['sheet']);
+
         $middleware->validateCsrfTokens(except: [
             'webhooks/resend',
         ]);
